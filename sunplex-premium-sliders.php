@@ -6304,6 +6304,90 @@ function sunplex_save_search_meta_data($post_id) {
 }
 
 /**
+ * Register Meta Boxes for Video Skip Markers
+ */
+add_action('add_meta_boxes', 'sunplex_video_skip_add_meta_boxes');
+function sunplex_video_skip_add_meta_boxes() {
+    add_meta_box(
+        'sunplex_video_skip_meta',
+        __('SunPlex Video Skip Settings', 'sunplex-sliders'),
+        'sunplex_video_skip_meta_box_callback',
+        array('movies', 'episodes'),
+        'normal',
+        'high'
+    );
+}
+
+function sunplex_video_skip_meta_box_callback($post) {
+    wp_nonce_field('sunplex_save_video_skip_meta', 'sunplex_video_skip_meta_nonce');
+    
+    $intro_start = get_post_meta($post->ID, 'sunplex_intro_start', true);
+    $intro_end = get_post_meta($post->ID, 'sunplex_intro_end', true);
+    $outro_start = get_post_meta($post->ID, 'sunplex_outro_start', true);
+    $outro_end = get_post_meta($post->ID, 'sunplex_outro_end', true);
+    
+    ?>
+    <div class="sunplex-meta-container" style="padding: 10px 0;">
+        <div style="display: flex; gap: 20px; margin-bottom: 15px;">
+            <div style="flex: 1;">
+                <label for="sunplex_intro_start" style="display:block; font-weight:bold; margin-bottom:5px;"><?php _e('Intro Start (Seconds)', 'sunplex-sliders'); ?></label>
+                <input type="number" id="sunplex_intro_start" name="sunplex_intro_start" value="<?php echo esc_attr($intro_start); ?>" style="width:100%; height:36px; font-size:14px; padding:6px 10px;" placeholder="যেমন: ০" min="0" />
+            </div>
+            <div style="flex: 1;">
+                <label for="sunplex_intro_end" style="display:block; font-weight:bold; margin-bottom:5px;"><?php _e('Intro End (Seconds)', 'sunplex-sliders'); ?></label>
+                <input type="number" id="sunplex_intro_end" name="sunplex_intro_end" value="<?php echo esc_attr($intro_end); ?>" style="width:100%; height:36px; font-size:14px; padding:6px 10px;" placeholder="যেমন: ৯০" min="0" />
+            </div>
+        </div>
+        <div style="display: flex; gap: 20px; margin-bottom: 15px; border-top: 1px solid #eee; padding-top: 15px;">
+            <div style="flex: 1;">
+                <label for="sunplex_outro_start" style="display:block; font-weight:bold; margin-bottom:5px;"><?php _e('End Credits / Outro Start (Seconds)', 'sunplex-sliders'); ?></label>
+                <input type="number" id="sunplex_outro_start" name="sunplex_outro_start" value="<?php echo esc_attr($outro_start); ?>" style="width:100%; height:36px; font-size:14px; padding:6px 10px;" placeholder="যেমন: ১৩২০" min="0" />
+            </div>
+            <div style="flex: 1;">
+                <label for="sunplex_outro_end" style="display:block; font-weight:bold; margin-bottom:5px;"><?php _e('End Credits / Outro End (Seconds - Optional)', 'sunplex-sliders'); ?></label>
+                <input type="number" id="sunplex_outro_end" name="sunplex_outro_end" value="<?php echo esc_attr($outro_end); ?>" style="width:100%; height:36px; font-size:14px; padding:6px 10px;" placeholder="যেমন: ১৪৪০" min="0" />
+            </div>
+        </div>
+        <p class="description" style="color: #666; font-size: 12px; margin-top: 5px;">
+            <?php _e('ইন্ট্রো বা ক্রেডিট স্কিপ করার জন্য ভিডিও শুরুর এবং শেষের সময় সেকেন্ডে লিখে দিন। খালি রাখলে ভিডিওর অটোমেটিক চ্যাপ্টার ট্র্যাকিং (যদি থাকে) ব্যবহৃত হবে।', 'sunplex-sliders'); ?>
+        </p>
+    </div>
+    <?php
+}
+
+add_action('save_post', 'sunplex_save_video_skip_meta_data');
+function sunplex_save_video_skip_meta_data($post_id) {
+    if (!isset($_POST['sunplex_video_skip_meta_nonce']) || !wp_verify_nonce($_POST['sunplex_video_skip_meta_nonce'], 'sunplex_save_video_skip_meta')) {
+        return;
+    }
+    
+    if (defined('DOING_AUTOSAVE') && DOING_AUTOSAVE) {
+        return;
+    }
+    
+    if (isset($_POST['post_type']) && in_array($_POST['post_type'], array('movies', 'episodes'))) {
+        if (!current_user_can('edit_post', $post_id)) {
+            return;
+        }
+    } else {
+        return;
+    }
+    
+    $fields = array('sunplex_intro_start', 'sunplex_intro_end', 'sunplex_outro_start', 'sunplex_outro_end');
+    foreach ($fields as $field) {
+        if (isset($_POST[$field])) {
+            $val = sanitize_text_field($_POST[$field]);
+            if ($val === '') {
+                delete_post_meta($post_id, $field);
+            } else {
+                update_post_meta($post_id, $field, intval($val));
+            }
+        }
+    }
+}
+
+
+/**
  * Add body class 'sp-app-only-active' if viewing a single post marked as App Only.
  */
 add_filter('body_class', function($classes) {

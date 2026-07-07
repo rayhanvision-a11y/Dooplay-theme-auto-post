@@ -18,6 +18,11 @@ $mp4fle = ($typeso == 'gdrive') ? $google->GetUrl($source) : $source;
 $prvimg = dbmovies_get_rand_image($images);
 $plyrcl = dooplay_get_option('playercolor','#0b7ef4');
 
+$intro_start = get_post_meta($postid, 'sunplex_intro_start', true);
+$intro_end   = get_post_meta($postid, 'sunplex_intro_end', true);
+$outro_start = get_post_meta($postid, 'sunplex_outro_start', true);
+$outro_end   = get_post_meta($postid, 'sunplex_outro_end', true);
+
 $data = array(
     'file'  => $mp4fle,
     'subsbn'   => $subsbn,	
@@ -29,7 +34,11 @@ $data = array(
     'auto'  => doo_is_true('playauto','jwp') ? 'true' : 'false',
     'text'  => dooplay_get_option('jwabout','DooPlay Theme WordPress'),
     'lposi' => dooplay_get_option('jwposition','top-right'),
-    'flash' =>  DOO_URI.'/assets/jwplayer/jwplayer.flash.swf'
+    'flash' =>  DOO_URI.'/assets/jwplayer/jwplayer.flash.swf',
+    'intro_start' => ($intro_start !== '') ? intval($intro_start) : null,
+    'intro_end'   => ($intro_end !== '') ? intval($intro_end) : null,
+    'outro_start' => ($outro_start !== '') ? intval($outro_start) : null,
+    'outro_end'   => ($outro_end !== '') ? intval($outro_end) : null,
 );
 
 // If using JW Player 8, load our custom template from the plugin directory

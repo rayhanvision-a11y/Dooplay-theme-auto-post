@@ -27,6 +27,45 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
         <style type="text/css" media="all">
 			html,body{padding:0;margin:0;height:100%}#player{width:100%!important;height:100%!important;overflow:hidden;background-color:#000;position:relative}.jw-text-track-cue {background-color: rgba(0,0,0,0.2) !important; color: rgb(255 255 255 / 80%) !important;; padding: 4px 10px !important; border-radius: 6px;} @media only screen and (min-width:768px) {.jw-captions{font-size:23px !important}} @media only screen and (max-width:767px) {.jw-captions{max-height:inherit !important;}}
 
+            /* Glassmorphic Skip Intro/Credits Buttons */
+            .sp-skip-container {
+                position: absolute;
+                bottom: 80px;
+                right: 20px;
+                z-index: 2147483647;
+                display: none;
+                pointer-events: none;
+            }
+            .sp-skip-container.active {
+                display: block;
+                pointer-events: auto;
+            }
+            .sp-skip-btn {
+                background: rgba(15, 15, 15, 0.6);
+                color: #ffffff;
+                border: 1px solid rgba(255, 255, 255, 0.25);
+                padding: 10px 24px;
+                font-family: 'Outfit', -apple-system, sans-serif;
+                font-size: 13px;
+                font-weight: 700;
+                border-radius: 4px;
+                cursor: pointer;
+                backdrop-filter: blur(8px);
+                -webkit-backdrop-filter: blur(8px);
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+                text-transform: uppercase;
+                letter-spacing: 0.5px;
+                transition: all 0.2s ease;
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+            }
+            .sp-skip-btn:hover {
+                background: rgba(255, 255, 255, 0.15);
+                border-color: rgba(255, 255, 255, 0.4);
+                transform: scale(1.03);
+            }
+
             /* Hide JW Player default ad text notice */
             .jw-ad-label, 
             .jw-ad-label-mobile,
@@ -290,6 +329,109 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
 
             const player = jwplayer('player').setup(playerSetup);
 
+            // Skip Markers Setup (Manual & Automatic)
+            const manualIntroStart = jw.intro_start;
+            const manualIntroEnd = jw.intro_end;
+            const manualOutroStart = jw.outro_start;
+            const manualOutroEnd = jw.outro_end;
+
+            var autoIntroStart = null;
+            var autoIntroEnd = null;
+            var autoOutroStart = null;
+            var autoOutroEnd = null;
+
+            function getIntroStart() { return autoIntroStart !== null ? autoIntroStart : manualIntroStart; }
+            function getIntroEnd() { return autoIntroEnd !== null ? autoIntroEnd : manualIntroEnd; }
+            function getOutroStart() { return autoOutroStart !== null ? autoOutroStart : manualOutroStart; }
+            function getOutroEnd() { return autoOutroEnd !== null ? autoOutroEnd : manualOutroEnd; }
+
+            // Append custom skip buttons inside player container
+            const playerContainer = document.getElementById('player');
+            if (playerContainer) {
+                const introWrapper = document.createElement('div');
+                introWrapper.id = 'sp-skip-intro-wrapper';
+                introWrapper.className = 'sp-skip-container';
+                introWrapper.innerHTML = '<button id="sp-skip-intro-btn" class="sp-skip-btn">Skip Intro ➔</button>';
+                playerContainer.appendChild(introWrapper);
+
+                const outroWrapper = document.createElement('div');
+                outroWrapper.id = 'sp-skip-outro-wrapper';
+                outroWrapper.className = 'sp-skip-container';
+                outroWrapper.innerHTML = '<button id="sp-skip-outro-btn" class="sp-skip-btn">Skip Credits ➔</button>';
+                playerContainer.appendChild(outroWrapper);
+            }
+
+            // Click Handlers using event delegation
+            $('#player').on('click', '#sp-skip-intro-btn', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                const end = getIntroEnd();
+                if (end !== null && end > 0) {
+                    player.seek(end);
+                }
+                $('#sp-skip-intro-wrapper').removeClass('active');
+            });
+
+            $('#player').on('click', '#sp-skip-outro-btn', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                const end = getOutroEnd();
+                if (end !== null && end > 0) {
+                    player.seek(end);
+                } else {
+                    player.seek(player.getDuration() - 1);
+                }
+                $('#sp-skip-outro-wrapper').removeClass('active');
+            });
+
+            // Parse embedded chapters for automatic detection
+            player.on('chapters', function(event) {
+                if (event && event.chapters) {
+                    event.chapters.forEach(function(ch) {
+                        const title = ch.title.toLowerCase();
+                        if (title.indexOf('intro') !== -1 || title.indexOf('opening') !== -1 || title.indexOf('theme') !== -1) {
+                            autoIntroStart = ch.startTime;
+                            autoIntroEnd = ch.endTime;
+                        }
+                        if (title.indexOf('credits') !== -1 || title.indexOf('ending') !== -1 || title.indexOf('outro') !== -1 || title.indexOf('epilogue') !== -1) {
+                            autoOutroStart = ch.startTime;
+                            autoOutroEnd = ch.endTime;
+                        }
+                    });
+                    drawTimelineMarkers();
+                }
+            });
+
+            // Draw white point markers on the progress bar
+            function drawTimelineMarkers() {
+                $('.jw-custom-marker').remove();
+                
+                const duration = player.getDuration();
+                if (!duration || duration <= 0) return;
+                
+                const outroStart = getOutroStart();
+                if (outroStart !== null && outroStart > 0 && outroStart < duration) {
+                    const percent = (outroStart / duration) * 100;
+                    const marker = $('<div class="jw-custom-marker jw-outro-marker" style="position:absolute; left:' + percent + '%; top:50%; width:6px; height:6px; background:#ffffff; border-radius:50%; transform:translate(-50%, -50%); z-index:10; pointer-events:none; box-shadow:0 0 4px rgba(0,0,0,0.6);"></div>');
+                    $('.jw-slider-time').append(marker);
+                }
+                
+                const introStart = getIntroStart();
+                if (introStart !== null && introStart > 0 && introStart < duration) {
+                    const percent = (introStart / duration) * 100;
+                    const marker = $('<div class="jw-custom-marker jw-intro-marker" style="position:absolute; left:' + percent + '%; top:50%; width:6px; height:6px; background:#ffffff; border-radius:50%; transform:translate(-50%, -50%); z-index:10; pointer-events:none; box-shadow:0 0 4px rgba(0,0,0,0.6);"></div>');
+                    $('.jw-slider-time').append(marker);
+                }
+            }
+
+            player.on('ready', function() {
+                setTimeout(drawTimelineMarkers, 1200);
+            });
+            player.on('meta', drawTimelineMarkers);
+            player.on('resize', drawTimelineMarkers);
+            player.on('play', drawTimelineMarkers);
+            player.on('firstFrame', drawTimelineMarkers);
+
             <?php if ($is_autoplay_enabled): ?>
             // Listen for playback time updates to trigger remaining countdown
             var countdownTriggered = false;
@@ -299,6 +441,9 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
             var isPaused = false;
             var currentNextUrl = '';
 
+            var introButtonShown = false;
+            var outroButtonShown = false;
+
             player.on('time', (event) => {
                 if (isPlayingAd) return; // Do not trigger countdown during ad video
                 
@@ -306,6 +451,41 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
                 var position = event.position;
                 var remaining = duration - position;
 
+                // 1. Skip Intro Button Visibility Logic
+                const introStart = getIntroStart();
+                const introEnd = getIntroEnd();
+                if (introStart !== null && introEnd !== null && introStart < introEnd) {
+                    if (position >= introStart && position < introEnd) {
+                        if (!introButtonShown) {
+                            $('#sp-skip-intro-wrapper').addClass('active');
+                            introButtonShown = true;
+                        }
+                    } else {
+                        if (introButtonShown) {
+                            $('#sp-skip-intro-wrapper').removeClass('active');
+                            introButtonShown = false;
+                        }
+                    }
+                }
+
+                // 2. Skip Credits / Outro Button Visibility Logic
+                const outroStart = getOutroStart();
+                const outroEnd = getOutroEnd();
+                if (outroStart !== null && outroStart > 0 && outroStart < duration) {
+                    if (position >= outroStart && (outroEnd === null || position < outroEnd)) {
+                        if (!outroButtonShown) {
+                            $('#sp-skip-outro-wrapper').addClass('active');
+                            outroButtonShown = true;
+                        }
+                    } else {
+                        if (outroButtonShown) {
+                            $('#sp-skip-outro-wrapper').removeClass('active');
+                            outroButtonShown = false;
+                        }
+                    }
+                }
+
+                // 3. Autoplay Countdown Card
                 if (duration > (countdownDuration + 10) && remaining <= countdownDuration && !countdownTriggered) {
                     countdownTriggered = true;
                     showNextEpisodeCard(remaining);
