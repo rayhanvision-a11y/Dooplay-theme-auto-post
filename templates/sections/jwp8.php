@@ -37,6 +37,29 @@ if ($is_ads_enabled) {
         <style type="text/css" media="all">
 			html,body{padding:0;margin:0;height:100%}#player{width:100%!important;height:100%!important;overflow:hidden;background-color:#000;position:relative}.jw-text-track-cue {background-color: rgba(0,0,0,0.2) !important; color: rgb(255 255 255 / 80%) !important;; padding: 4px 10px !important; border-radius: 6px;} @media only screen and (min-width:768px) {.jw-captions{font-size:23px !important}} @media only screen and (max-width:767px) {.jw-captions{max-height:inherit !important;}}
 
+            /* Hide JW Player default ad text notice */
+            .jw-ad-label, 
+            .jw-ad-label-mobile,
+            .jw-skip-helper,
+            .jw-skip-text {
+                display: none !important;
+            }
+
+            /* Force JW Player ad control bar and progress bar to be visible and match theme style */
+            .jw-ad-controlbar {
+                display: flex !important;
+            }
+            .jw-ad-controlbar .jw-progress,
+            .jw-ad-progress,
+            .jw-ad-progress .jw-progress,
+            .jw-ad-controlbar .jw-slider-time .jw-progress {
+                background-color: <?php echo $plyrcl; ?> !important;
+            }
+            .jw-ad-controlbar .jw-knob,
+            .jw-ad-progress .jw-knob {
+                background-color: <?php echo $plyrcl; ?> !important;
+            }
+
             <?php if ($is_autoplay_enabled): ?>
             /* Netflix Style Next Episode Card */
             .next-episode-card {
@@ -208,7 +231,13 @@ if ($is_ads_enabled) {
     <body class="jwplayer">
         <div id="player"></div>
         <script type="text/javascript">
-            const isAutoplayForced = new URLSearchParams(window.location.search).get('autoplay') === '1';
+            var isAutoplayForced = false;
+            try {
+                isAutoplayForced = new URLSearchParams(window.location.search).get('autoplay') === '1' || 
+                                   (window.parent && window.parent.location.search.indexOf('autoplay=1') !== -1);
+            } catch (e) {
+                isAutoplayForced = new URLSearchParams(window.location.search).get('autoplay') === '1';
+            }
             const playerSetup = {
                 image: jw.image,
                 mute: false,
