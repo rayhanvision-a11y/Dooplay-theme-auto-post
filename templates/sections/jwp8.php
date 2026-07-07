@@ -9,7 +9,7 @@ $post_ads = get_option('sunplex_post_ads', []);
 $ad_schedule = [];
 
 if ($is_ads_enabled) {
-    $wrapper_url = defined('SP_SLIDERS_URL') ? SP_SLIDERS_URL . 'templates/vast-wrapper.php' : plugins_url('SunPlex-Smart-Slider/templates/vast-wrapper.php');
+    $wrapper_url = get_rest_url(null, 'sunplex-smart-slider/v1/vast-ad');
     if (is_array($pre_ads) && !empty($pre_ads)) {
         foreach ($pre_ads as $ad_url) {
             if (!empty($ad_url)) {

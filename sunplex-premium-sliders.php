@@ -6977,3 +6977,54 @@ add_action('wp_footer', function() {
     </script>
     <?php
 });
+
+/* ── Dynamic VAST Ad Routing ── */
+add_action('rest_api_init', function () {
+    register_rest_route('sunplex-smart-slider/v1', '/vast-ad', array(
+        'methods'  => 'GET',
+        'callback' => 'sp_sliders_generate_vast_ad',
+        'permission_callback' => '__return_true'
+    ));
+});
+
+function sp_sliders_generate_vast_ad($request) {
+    $url = $request->get_param('url');
+    if (empty($url)) {
+        return new WP_Error('missing_url', 'Missing ad URL parameter', array('status' => 400));
+    }
+    
+    $url = esc_url_raw(urldecode($url));
+    $type = 'video/mp4';
+    if (strpos(strtolower($url), '.m3u8') !== false) {
+        $type = 'application/x-mpegURL';
+    }
+    
+    // Output raw XML VAST response
+    header('Content-Type: application/xml; charset=utf-8');
+    header('Access-Control-Allow-Origin: *');
+    
+    echo '<?xml version="1.0" encoding="UTF-8"?>';
+    ?>
+<VAST version="3.0">
+  <Ad id="sunplex-ad">
+    <InLine>
+      <AdSystem>Sunplex Ads System</AdSystem>
+      <AdTitle>Sunplex Video Ad</AdTitle>
+      <Creatives>
+        <Creative>
+          <Linear>
+            <MediaFiles>
+              <MediaFile delivery="progressive" type="<?php echo htmlspecialchars($type, ENT_QUOTES, 'UTF-8'); ?>" width="1280" height="720">
+                <![CDATA[<?php echo $url; ?>]]>
+              </MediaFile>
+            </MediaFiles>
+          </Linear>
+        </Creative>
+      </Creatives>
+    </InLine>
+  </Ad>
+</VAST>
+    <?php
+    exit;
+}
+
