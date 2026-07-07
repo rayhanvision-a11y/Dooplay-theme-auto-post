@@ -5,22 +5,12 @@ $countdown_duration = intval(get_option('sunplex_autoplay_duration_seconds', 10)
 // Fetch advertising options from Sunplex Ads System
 $is_ads_enabled = (get_option('sunplex_ads_enabled', 0) == 1);
 $pre_ads = get_option('sunplex_pre_ads', []);
-$post_ads = get_option('sunplex_post_ads', []);
-$ad_schedule = [];
+$random_pre_ad = '';
 
-if ($is_ads_enabled) {
-    $wrapper_url = get_rest_url(null, 'sunplex-smart-slider/v1/vast-ad');
-    
-    // Select one random pre-roll ad from the array
-    if (is_array($pre_ads) && !empty($pre_ads)) {
-        $valid_pre_ads = array_values(array_filter($pre_ads));
-        if (!empty($valid_pre_ads)) {
-            $random_pre_ad = $valid_pre_ads[array_rand($valid_pre_ads)];
-            $ad_schedule[] = [
-                'offset' => 'pre',
-                'tag'    => $wrapper_url . '?url=' . urlencode($random_pre_ad)
-            ];
-        }
+if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
+    $valid_pre_ads = array_values(array_filter($pre_ads));
+    if (!empty($valid_pre_ads)) {
+        $random_pre_ad = $valid_pre_ads[array_rand($valid_pre_ads)];
     }
 }
 ?>
@@ -238,6 +228,29 @@ if ($is_ads_enabled) {
             } catch (e) {
                 isAutoplayForced = new URLSearchParams(window.location.search).get('autoplay') === '1';
             }
+
+            const preAdUrl = <?php echo json_encode($random_pre_ad); ?>;
+            const isAdsEnabled = <?php echo $is_ads_enabled ? 'true' : 'false'; ?>;
+            var isPlayingAd = false;
+            
+            var initialFile = jw.file;
+            var initialTracks = [{ 
+                file: jw.subsbn,
+                label: 'Bangla',
+                kind: 'captions'
+            },{ 
+                file: jw.subsen,
+                label: 'English',
+                kind: 'captions',
+                "default": true
+            }];
+
+            if (isAdsEnabled && preAdUrl) {
+                isPlayingAd = true;
+                initialFile = preAdUrl;
+                initialTracks = []; // No captions for ad video
+            }
+
             const playerSetup = {
                 image: jw.image,
                 mute: false,
@@ -269,27 +282,11 @@ if ($is_ads_enabled) {
                     position: jw.lposi
                 },
                 sources: [{
-                    file: jw.file,
+                    file: initialFile,
                     type: 'video/mp4'
                 }],
-				tracks: [{ 
-					file: jw.subsbn,
-					label: 'Bangla',
-					kind: 'captions'
-				},{ 
-					file: jw.subsen,
-					label: 'English',
-					kind: 'captions',
-					"default": true
-				}]
+				tracks: initialTracks
             };
-
-            <?php if (!empty($ad_schedule)): ?>
-            playerSetup.advertising = {
-                client: 'vast',
-                schedule: <?php echo json_encode($ad_schedule); ?>
-            };
-            <?php endif; ?>
 
             const player = jwplayer('player').setup(playerSetup);
 
@@ -303,6 +300,8 @@ if ($is_ads_enabled) {
             var currentNextUrl = '';
 
             player.on('time', (event) => {
+                if (isPlayingAd) return; // Do not trigger countdown during ad video
+                
                 var duration = event.duration;
                 var position = event.position;
                 var remaining = duration - position;
@@ -446,14 +445,33 @@ if ($is_ads_enabled) {
             });
 
             player.on('complete', () => {
-                const urlParams = new URLSearchParams(window.location.search);
-                const nextUrl = urlParams.get('next_url');
-                const card = document.querySelector('.next-episode-card');
-                
-                // If video ends and countdown hasn't run or is currently active, redirect
-                if (nextUrl && (!countdownTriggered || (card && card.classList.contains('active')))) {
-                    clearInterval(countdownInterval);
-                    redirectToNext(nextUrl);
+                if (isPlayingAd) {
+                    isPlayingAd = false;
+                    player.load([{
+                        file: jw.file,
+                        image: jw.image,
+                        tracks: [{ 
+                            file: jw.subsbn,
+                            label: 'Bangla',
+                            kind: 'captions'
+                        },{ 
+                            file: jw.subsen,
+                            label: 'English',
+                            kind: 'captions',
+                            "default": true
+                        }]
+                    }]);
+                    player.play();
+                } else {
+                    const urlParams = new URLSearchParams(window.location.search);
+                    const nextUrl = urlParams.get('next_url');
+                    const card = document.querySelector('.next-episode-card');
+                    
+                    // If video ends and countdown hasn't run or is currently active, redirect
+                    if (nextUrl && (!countdownTriggered || (card && card.classList.contains('active')))) {
+                        clearInterval(countdownInterval);
+                        redirectToNext(nextUrl);
+                    }
                 }
             });
             <?php endif; ?>
