@@ -1,6 +1,36 @@
 <?php
 $is_autoplay_enabled = (get_option('sunplex_module_autoplay_countdown', 'yes') === 'yes') && (get_option('sunplex_autoplay_countdown', 'yes') === 'yes');
 $countdown_duration = intval(get_option('sunplex_autoplay_duration_seconds', 10));
+
+// Fetch advertising options from Sunplex Ads System
+$is_ads_enabled = (get_option('sunplex_ads_enabled', 0) == 1);
+$pre_ads = get_option('sunplex_pre_ads', []);
+$post_ads = get_option('sunplex_post_ads', []);
+$ad_schedule = [];
+
+if ($is_ads_enabled) {
+    $plugin_url = plugins_url('sunplex-ads-system/');
+    if (is_array($pre_ads) && !empty($pre_ads)) {
+        foreach ($pre_ads as $ad_url) {
+            if (!empty($ad_url)) {
+                $ad_schedule[] = [
+                    'offset' => 'pre',
+                    'tag'    => $plugin_url . 'vast-wrapper.php?url=' . urlencode($ad_url)
+                ];
+            }
+        }
+    }
+    if (is_array($post_ads) && !empty($post_ads)) {
+        foreach ($post_ads as $ad_url) {
+            if (!empty($ad_url)) {
+                $ad_schedule[] = [
+                    'offset' => 'post',
+                    'tag'    => $plugin_url . 'vast-wrapper.php?url=' . urlencode($ad_url)
+                ];
+            }
+        }
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="en" dir="ltr" data-cast-api-enabled="true">
@@ -187,7 +217,7 @@ $countdown_duration = intval(get_option('sunplex_autoplay_duration_seconds', 10)
         <div id="player"></div>
         <script type="text/javascript">
             const isAutoplayForced = new URLSearchParams(window.location.search).get('autoplay') === '1';
-            const player = jwplayer('player').setup({
+            const playerSetup = {
                 image: jw.image,
                 mute: false,
                 volume: 100,
@@ -231,7 +261,16 @@ $countdown_duration = intval(get_option('sunplex_autoplay_duration_seconds', 10)
 					kind: 'captions',
 					"default": true
 				}]
-            });
+            };
+
+            <?php if (!empty($ad_schedule)): ?>
+            playerSetup.advertising = {
+                client: 'vast',
+                schedule: <?php echo json_encode($ad_schedule); ?>
+            };
+            <?php endif; ?>
+
+            const player = jwplayer('player').setup(playerSetup);
 
             <?php if ($is_autoplay_enabled): ?>
             // Listen for playback time updates to trigger remaining countdown
