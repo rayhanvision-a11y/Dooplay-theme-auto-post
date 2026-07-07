@@ -26,8 +26,8 @@ jQuery(document).ready(function($) {
             var src = $(iframe).attr('src');
             if (!src || src.indexOf('next_url') !== -1) return;
 
-            // Only intercept JW Player page urls
-            if (src.indexOf('/jwplayer/') !== -1 || src.indexOf('jwplayer.php') !== -1) {
+            // Only intercept JW Player page urls (handles both /jwplayer/ and /jw-player/ slugs)
+            if (src.indexOf('/jwplayer/') !== -1 || src.indexOf('/jw-player/') !== -1 || src.indexOf('jwplayer.php') !== -1) {
                 if (nextEpisodeUrl) {
                     var separator = src.indexOf('?') !== -1 ? '&' : '?';
                     var newSrc = src + separator + 'next_url=' + encodeURIComponent(nextEpisodeUrl) + '&next_title=' + encodeURIComponent(nextEpisodeTitle);
