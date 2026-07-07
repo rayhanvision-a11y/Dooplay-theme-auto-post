@@ -674,22 +674,7 @@ $enable_ads_system = (get_option('sunplex_player_ads_system', 'yes') === 'yes');
                             });
                         }
 
-                        /* POST-ROLL */
-                        if (ads.post && ads.post.length) {
-                            player.on('complete', function () {
-                                if (adPlaying || postRollDone) return;
-                                postRollDone = true;
-                                isPlayingAd = true;
 
-                                var ad = getRandomAd(ads.post);
-                                player.load([{ file: ad, type: 'video/mp4' }]);
-                                player.play();
-                                
-                                player.once('complete', function() {
-                                    isPlayingAd = false;
-                                });
-                            });
-                        }
                     })
                     .catch(function (err) {
                         console.warn('Sunplex Ads: failed to load config', err);
