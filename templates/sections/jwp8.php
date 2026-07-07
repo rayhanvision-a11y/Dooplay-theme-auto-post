@@ -30,7 +30,7 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
             /* Glassmorphic Skip Intro/Credits Buttons */
             .sp-skip-container {
                 position: absolute;
-                bottom: 70px;
+                bottom: 90px;
                 left: 20px;
                 z-index: 2147483647;
                 display: none;
