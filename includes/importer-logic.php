@@ -64,6 +64,9 @@ function sunplex_save_settings() {
     update_option( 'sunplex_show_voice_search', sanitize_text_field( $_POST['show_voice_search'] ) );
     update_option( 'sunplex_autoplay_countdown', sanitize_text_field( $_POST['autoplay_countdown'] ?? 'yes' ) );
     update_option( 'sunplex_autoplay_duration_seconds', intval( $_POST['autoplay_duration_seconds'] ?? 10 ) );
+    update_option( 'sunplex_player_skip_buttons', sanitize_text_field( $_POST['player_skip_buttons'] ?? 'yes' ) );
+    update_option( 'sunplex_player_hold_speed', sanitize_text_field( $_POST['player_hold_speed'] ?? 'yes' ) );
+    update_option( 'sunplex_player_ads_system', sanitize_text_field( $_POST['player_ads_system'] ?? 'yes' ) );
     update_option( 'sunplex_search_synonyms', sanitize_textarea_field( $_POST['search_synonyms'] ?? '' ) );
     update_option( 'sunplex_module_auto_importer', sanitize_text_field( $_POST['module_auto_importer'] ?? 'yes' ) );
     update_option( 'sunplex_module_sliders_manager', sanitize_text_field( $_POST['module_sliders_manager'] ?? 'yes' ) );

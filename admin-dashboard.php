@@ -337,7 +337,7 @@ function sp_studio_dashboard_render() {
 
             <?php if ($autoplay_countdown_active): ?>
             <button class="sp-global-tab-btn <?php echo ($default_active === 'studio-autoplay-countdown') ? 'active' : ''; ?>" data-panel="studio-autoplay-countdown">
-                <span class="dashicons dashicons-controls-play"></span> Autoplay Setup
+                <span class="dashicons dashicons-controls-play"></span> Autoplay & Player
             </button>
             <?php endif; ?>
             
@@ -368,7 +368,7 @@ function sp_studio_dashboard_render() {
                     <div class="sunplex-card" style="background:#ffffff; border:1px solid #e2e8f0; border-radius:16px; padding:30px; box-shadow:0 4px 20px rgba(0,0,0,0.02);">
                         <h3 style="font-family:'Outfit',sans-serif; font-size:20px; font-weight:700; color:#0f172a; margin:0 0 20px 0; display:flex; align-items:center; gap:8px;">
                             <span class="dashicons dashicons-controls-play" style="font-size:22px; width:22px; height:22px; color:#fb4c01;"></span>
-                            Next Episode Autoplay Settings
+                            Autoplay & Player Feature Settings
                         </h3>
                         <table class="form-table">
                             <tr>
@@ -397,6 +397,51 @@ function sp_studio_dashboard_render() {
                                         <option value="20" <?php selected($countdown_sec, 20); ?>>20 Seconds</option>
                                     </select>
                                     <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">Select how many seconds before the video ends to trigger the next episode card.</p>
+                                </td>
+                            </tr>
+                            <tr style="border-top: 1px solid #f1f5f9;">
+                                <th scope="row" style="padding-left:0; font-weight:600; color:#0f172a; width:200px; padding-top:20px;">10s Forward/Rewind Buttons</th>
+                                <td style="padding-top:20px;">
+                                    <?php $enable_skip_buttons = get_option('sunplex_player_skip_buttons', 'yes'); ?>
+                                    <div style="display:flex; gap:20px; align-items:center;">
+                                        <label style="font-size:13px; color:#334155; cursor:pointer; display:flex; align-items:center; gap:6px;">
+                                            <input type="radio" name="player_skip_buttons" value="yes" <?php checked($enable_skip_buttons, 'yes'); ?>> Enable 10s Skip Buttons
+                                        </label>
+                                        <label style="font-size:13px; color:#334155; cursor:pointer; display:flex; align-items:center; gap:6px;">
+                                            <input type="radio" name="player_skip_buttons" value="no" <?php checked($enable_skip_buttons, 'no'); ?>> Disable Buttons
+                                        </label>
+                                    </div>
+                                    <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">Toggle whether the 10-second forward and rewind overlay buttons are displayed on the player bar.</p>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th scope="row" style="padding-left:0; font-weight:600; color:#0f172a; width:200px;">2x Playback Speed Hold</th>
+                                <td>
+                                    <?php $enable_hold_speed = get_option('sunplex_player_hold_speed', 'yes'); ?>
+                                    <div style="display:flex; gap:20px; align-items:center;">
+                                        <label style="font-size:13px; color:#334155; cursor:pointer; display:flex; align-items:center; gap:6px;">
+                                            <input type="radio" name="player_hold_speed" value="yes" <?php checked($enable_hold_speed, 'yes'); ?>> Enable 2x Speed Hold
+                                        </label>
+                                        <label style="font-size:13px; color:#334155; cursor:pointer; display:flex; align-items:center; gap:6px;">
+                                            <input type="radio" name="player_hold_speed" value="no" <?php checked($enable_hold_speed, 'no'); ?>> Disable Hold Gesture
+                                        </label>
+                                    </div>
+                                    <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">Toggle whether pressing and holding on the player area accelerates the playback speed to 2x.</p>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th scope="row" style="padding-left:0; font-weight:600; color:#0f172a; width:200px;">Pre/Post-Roll Ads System</th>
+                                <td>
+                                    <?php $enable_ads_system = get_option('sunplex_player_ads_system', 'yes'); ?>
+                                    <div style="display:flex; gap:20px; align-items:center;">
+                                        <label style="font-size:13px; color:#334155; cursor:pointer; display:flex; align-items:center; gap:6px;">
+                                            <input type="radio" name="player_ads_system" value="yes" <?php checked($enable_ads_system, 'yes'); ?>> Enable Ads Integration
+                                        </label>
+                                        <label style="font-size:13px; color:#334155; cursor:pointer; display:flex; align-items:center; gap:6px;">
+                                            <input type="radio" name="player_ads_system" value="no" <?php checked($enable_ads_system, 'no'); ?>> Disable Ads
+                                        </label>
+                                    </div>
+                                    <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">Toggle whether the player fetches and injects pre-roll and post-roll video advertisements.</p>
                                 </td>
                             </tr>
                         </table>

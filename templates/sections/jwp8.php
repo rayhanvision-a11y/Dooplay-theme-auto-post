@@ -2,30 +2,43 @@
 $is_autoplay_enabled = (get_option('sunplex_module_autoplay_countdown', 'yes') === 'yes') && (get_option('sunplex_autoplay_countdown', 'yes') === 'yes');
 $countdown_duration = intval(get_option('sunplex_autoplay_duration_seconds', 10));
 
-// Fetch advertising options from Sunplex Ads System
-$is_ads_enabled = (get_option('sunplex_ads_enabled', 0) == 1);
-$pre_ads = get_option('sunplex_pre_ads', []);
-$random_pre_ad = '';
-
-if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
-    $valid_pre_ads = array_values(array_filter($pre_ads));
-    if (!empty($valid_pre_ads)) {
-        $random_pre_ad = $valid_pre_ads[array_rand($valid_pre_ads)];
-    }
-}
+$enable_skip_buttons = (get_option('sunplex_player_skip_buttons', 'yes') === 'yes');
+$enable_hold_speed = (get_option('sunplex_player_hold_speed', 'yes') === 'yes');
+$enable_ads_system = (get_option('sunplex_player_ads_system', 'yes') === 'yes');
 ?>
 <!DOCTYPE html>
 <html lang="en" dir="ltr" data-cast-api-enabled="true">
     <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="robots" content="noindex">
         <title>JW Player</title>
-        <script src='https://ssl.p.jwpcdn.com/player/v/8.26.0/jwplayer.js'></script>
-        <script src='https://ssl.p.jwpcdn.com/player/v/8.26.0/jwplayer.core.controls.js'></script>
+        <script src="https://sunplex.net/player/v/8.49.0/googima.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.amp.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.controls.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.controls.tizen.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.core.controls.html5.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.core.controls.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.core.controls.polyfills.html5.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.core.controls.polyfills.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.core.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.stats.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/jwpsrv.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/polyfills.intersection-observer.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/polyfills.webvtt.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/provider.airplay.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/provider.cast.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/provider.hlsjs.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/provider.html5.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/provider.shaka.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/related.js"></script>
+        <script src="https://sunplex.net/player/v/8.49.0/vttparser.js"></script>
         <script type="text/javascript">jwplayer.key="<?php echo $jw8key; ?>";</script>
         <script type="text/javascript">
             var jw = <?php echo json_encode($data)."\n"; ?>
         </script>
         <style type="text/css" media="all">
-			html,body{padding:0;margin:0;height:100%}#player{width:100%!important;height:100%!important;overflow:hidden;background-color:#000;position:relative}.jw-text-track-cue {background-color: rgba(0,0,0,0.2) !important; color: rgb(255 255 255 / 80%) !important;; padding: 4px 10px !important; border-radius: 6px;} @media only screen and (min-width:768px) {.jw-captions{font-size:23px !important}} @media only screen and (max-width:767px) {.jw-captions{max-height:inherit !important;}}
+            html,body{padding:0;margin:0;height:100%}#player{width:100%!important;height:100%!important;overflow:hidden;background-color:#000;position:relative}.jw-text-track-cue {background-color: rgba(0,0,0,0.2) !important; color: rgb(255 255 255 / 80%) !important;; padding: 4px 10px !important; border-radius: 6px;} @media only screen and (min-width:768px) {.jw-captions{font-size:23px !important}} @media only screen and (max-width:767px) {.jw-captions{max-height:inherit !important;}}
 
             /* Glassmorphic Skip Intro/Credits Buttons */
             .sp-skip-container {
@@ -260,6 +273,10 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
     <body class="jwplayer">
         <div id="player"></div>
         <script type="text/javascript">
+            const isSkipButtonsEnabled = <?php echo $enable_skip_buttons ? 'true' : 'false'; ?>;
+            const isHoldSpeedEnabled = <?php echo $enable_hold_speed ? 'true' : 'false'; ?>;
+            const isAdsSystemEnabled = <?php echo $enable_ads_system ? 'true' : 'false'; ?>;
+
             var isAutoplayForced = false;
             try {
                 isAutoplayForced = new URLSearchParams(window.location.search).get('autoplay') === '1' || 
@@ -268,28 +285,8 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
                 isAutoplayForced = new URLSearchParams(window.location.search).get('autoplay') === '1';
             }
 
-            const preAdUrl = <?php echo json_encode($random_pre_ad); ?>;
-            const isAdsEnabled = <?php echo $is_ads_enabled ? 'true' : 'false'; ?>;
             var isPlayingAd = false;
             
-            var initialFile = jw.file;
-            var initialTracks = [{ 
-                file: jw.subsbn,
-                label: 'Bangla',
-                kind: 'captions'
-            },{ 
-                file: jw.subsen,
-                label: 'English',
-                kind: 'captions',
-                "default": true
-            }];
-
-            if (isAdsEnabled && preAdUrl) {
-                isPlayingAd = true;
-                initialFile = preAdUrl;
-                initialTracks = []; // No captions for ad video
-            }
-
             const playerSetup = {
                 image: jw.image,
                 mute: false,
@@ -298,7 +295,7 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
                 repeat: false,
                 abouttext: jw.text,
                 aboutlink: jw.link,
-				cast: {},
+                cast: {},
                 playbackRateControls: [0.75, 1, 1.25, 1.5, 2],
               	sharing: {
 					sites: ["facebook","twitter","linkedin","pinterest","email"]
@@ -321,10 +318,19 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
                     position: jw.lposi
                 },
                 sources: [{
-                    file: initialFile,
+                    file: jw.file,
                     type: 'video/mp4'
                 }],
-				tracks: initialTracks
+				tracks: [{ 
+    				file: jw.subsbn,
+    				label: 'Bangla',
+    				kind: 'captions'
+    			},{ 
+    				file: jw.subsen,
+    				label: 'English',
+    				kind: 'captions',
+					"default": true
+    			}]
             };
 
             const player = jwplayer('player').setup(playerSetup);
@@ -344,8 +350,6 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
             function getIntroEnd() { return autoIntroEnd !== null ? autoIntroEnd : manualIntroEnd; }
             function getOutroStart() { return autoOutroStart !== null ? autoOutroStart : manualOutroStart; }
             function getOutroEnd() { return autoOutroEnd !== null ? autoOutroEnd : manualOutroEnd; }
-
-
 
             // Parse embedded chapters for automatic detection
             player.on('chapters', function(event) {
@@ -445,11 +449,253 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
                     });
                 }
                 setTimeout(drawTimelineMarkers, 1200);
+
+                // Add Forward/Rewind 10s Buttons from user's file if enabled
+                if (isSkipButtonsEnabled) {
+                    // Hide JW Player's default rewind button
+                    const style = document.createElement('style');
+                    style.innerHTML = `.jw-icon-rewind { display: none !important; }`;
+                    document.head.appendChild(style);
+
+                    // Forward 10s SVG (minified and encoded)
+                    const forwardSVG = `
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240"><path fill="#ffffff" d="M192.62,131.08a21.11,21.11,0,0,0-17.38-10.6,21.13,21.13,0,0,0-17.38,10.6,45.45,45.45,0,0,0,0,46.3A21.17,21.17,0,0,0,175.24,188a21.16,21.16,0,0,0,17.38-10.6A45.45,45.45,0,0,0,192.62,131.08Zm-17.38,47.2c-7.66,0-14.14-11-14.14-24.1s6.48-24.1,14.14-24.1,14.14,11,14.14,24.1S183,178.28,175.24,178.28ZM132.62,188V137l-4.71,4.8-6.68-6.8L134,122a4.65,4.65,0,0,1,6.67,0,4.85,4.85,0,0,1,1.39,3.41v62.7ZM25.82,57.78v125.3a4.87,4.87,0,0,0,4.81,4.8H93.44v-19.3H45.15V72.18H161.07v19.3c0,5.3,3.61,7.2,8,4.3L211,67.88a6,6,0,0,0,2.71-8,5.86,5.86,0,0,0-2.71-2.7l-41.88-27.9c-4.4-2.9-8-1-8,4.3v19.3H30.73A5,5,0,0,0,25.82,57.78Z"/></svg>
+                    `.trim();
+
+                    const rewindSVG = `
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240"><path fill="#ffffff" d="M113.2,131.078a21.589,21.589,0,0,0-17.7-10.6,21.589,21.589,0,0,0-17.7,10.6,44.769,44.769,0,0,0,0,46.3,21.589,21.589,0,0,0,17.7,10.6,21.589,21.589,0,0,0,17.7-10.6,44.769,44.769,0,0,0,0-46.3Zm-17.7,47.2c-7.8,0-14.4-11-14.4-24.1s6.6-24.1,14.4-24.1,14.4,11,14.4,24.1S103.4,178.278,95.5,178.278Zm-43.4,9.7v-51l-4.8,4.8-6.8-6.8,13-13a4.8,4.8,0,0,1,8.2,3.4v62.7l-9.6-.1Zm162-130.2v125.3a4.867,4.867,0,0,1-4.8,4.8H146.6v-19.3h48.2v-96.4H79.1v19.3c0,5.3-3.6,7.2-8,4.3l-41.8-27.9a6.013,6.013,0,0,1-2.7-8,5.887,5.887,0,0,1,2.7-2.7l41.8-27.9c4.4-2.9,8-1,8,4.3v19.3H209.2A4.974,4.974,0,0,1,214.1,57.778Z"/></svg>
+                    `.trim();
+
+                    // Add Forward 10s
+                    player.addButton(
+                        'data:image/svg+xml;base64,' + btoa(forwardSVG),
+                        'Forward 10s',
+                        function () {
+                            const current = player.getPosition();
+                            const duration = player.getDuration();
+                            player.seek(Math.min(current + 10, duration - 1));
+                        },
+                        'jw-forward10'
+                    );
+
+                    // Add Rewind 10s
+                    player.addButton(
+                        'data:image/svg+xml;base64,' + btoa(rewindSVG),
+                        'Rewind 10s',
+                        function () {
+                            const current = player.getPosition();
+                            player.seek(Math.max(current - 10, 0));
+                        },
+                        'jw-rewind10'
+                    );
+
+                    // Insert next to play button
+                    setTimeout(() => {
+                        const playBtn = document.querySelector('.jw-icon-playback');
+                        const rewindBtn = document.querySelector('.jw-icon-jw-rewind10');
+                        const forwardBtn = document.querySelector('.jw-icon-jw-forward10');
+
+                        if (playBtn && rewindBtn && forwardBtn) {
+                            playBtn.insertAdjacentElement('beforebegin', rewindBtn); // Place rewind before play
+                            playBtn.insertAdjacentElement('afterend', forwardBtn);   // Place forward after play
+                        }
+                    }, 500);
+                }
             });
+
             player.on('meta', drawTimelineMarkers);
             player.on('resize', drawTimelineMarkers);
             player.on('play', drawTimelineMarkers);
             player.on('firstFrame', drawTimelineMarkers);
+
+            // 2x Playback Speed Hold from user's file if enabled
+            if (isHoldSpeedEnabled) {
+                let userSpeed = player.getPlaybackRate();
+                let holding = false;
+                let holdTimer = null;
+                
+                player.on('ready', function() {
+                    const videoContainer = player.getContainer();
+                    if (!videoContainer) return;
+                    
+                    player.on('playbackRateChanged', function (e) {
+                        if (!holding) {
+                            userSpeed = e.playbackRate;
+                        }
+                    });
+
+                    function isInsideControls(event) {
+                        return event.target.closest('.jw-controlbar') !== null || 
+                               event.target.closest('.jw-settings-menu') !== null;
+                    }
+
+                    function activateHoldSpeed() {
+                        holding = true;
+                        player.setPlaybackRate(2);
+                        showSpeedIndicator(true); // Show while holding
+                    }
+
+                    function startHoldSpeed(event) {
+                        if (isInsideControls(event)) return;
+                        if (player.getState() === 'playing') {
+                            clearTimeout(holdTimer);
+                            holdTimer = setTimeout(activateHoldSpeed, 1000); // 1 second delay
+                        }
+                    }
+
+                    function endHoldSpeed() {
+                        clearTimeout(holdTimer);
+                        if (holding) {
+                            holding = false;
+                            player.setPlaybackRate(userSpeed);
+                            showSpeedIndicator(false, userSpeed + 'x');
+                        }
+                    }
+
+                    // Desktop
+                    videoContainer.addEventListener('mousedown', startHoldSpeed);
+                    videoContainer.addEventListener('mouseup', endHoldSpeed);
+                    videoContainer.addEventListener('mouseleave', endHoldSpeed); // Cancel if mouse leaves
+
+                    // Mobile
+                    videoContainer.addEventListener('touchstart', startHoldSpeed, { passive: true });
+                    videoContainer.addEventListener('touchend', endHoldSpeed, { passive: true });
+                    videoContainer.addEventListener('touchcancel', endHoldSpeed, { passive: true });
+                });
+
+                // Speed display
+                function showSpeedIndicator(persist = false, text = '2x') {
+                    const videoContainer = player.getContainer();
+                    if (!videoContainer) return;
+                    
+                    let indicator = document.querySelector('.speed-indicator');
+                    if (!indicator) {
+                        indicator = document.createElement('div');
+                        indicator.className = 'speed-indicator';
+                        Object.assign(indicator.style, {
+                            position: 'absolute',
+                            top: '10%',
+                            left: '50%',
+                            transform: 'translateX(-50%)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            backgroundColor: 'rgba(0, 0, 0, 0.5)',
+                            color: '#fff',
+                            padding: '8px 14px',
+                            fontSize: '18px',
+                            fontWeight: 'bold',
+                            borderRadius: '6px',
+                            pointerEvents: 'none',
+                            zIndex: 9999
+                        });
+
+                        const arrow = document.createElement('div');
+                        arrow.className = 'arrow-icon';
+                        Object.assign(arrow.style, {
+                            width: '0',
+                            height: '0',
+                            borderTop: '8px solid transparent',
+                            borderBottom: '8px solid transparent',
+                            borderLeft: '12px solid white'
+                        });
+
+                        const speedText = document.createElement('div');
+                        speedText.className = 'speed-text';
+
+                        indicator.appendChild(speedText);
+                        indicator.appendChild(arrow);
+
+                        videoContainer.appendChild(indicator);
+                    }
+
+                    indicator.querySelector('.speed-text').textContent = text;
+                    indicator.style.display = 'flex';
+
+                    if (!persist) {
+                        clearTimeout(indicator.timer);
+                        indicator.timer = setTimeout(() => {
+                            indicator.style.display = 'none';
+                        }, 800);
+                    }
+                }
+            }
+
+            // Ads System from user's file if enabled
+            if (isAdsSystemEnabled) {
+                player.on('ready', function () {
+                    fetch('https://sunplex.net/wp-json/sunplex/v1/ads')
+                    .then(res => res.json())
+                    .then(ads => {
+                        if (!ads.enabled) return;
+
+                        var originalVideo = jw.file;
+                        var adPlaying = false;
+                        var postRollDone = false;
+
+                        function getRandomAd(list) {
+                            return list[Math.floor(Math.random() * list.length)];
+                        }
+
+                        /* PRE-ROLL */
+                        if (ads.pre && ads.pre.length) {
+                            player.once('play', function () {
+                                if (adPlaying) return;
+                                adPlaying = true;
+                                isPlayingAd = true;
+
+                                var ad = getRandomAd(ads.pre);
+                                player.pause();
+
+                                setTimeout(function () {
+                                    player.load([{ file: ad, type: 'video/mp4' }]);
+                                    player.play();
+
+                                    player.once('complete', function () {
+                                        adPlaying = false;
+                                        isPlayingAd = false;
+                                        player.load([{
+                                            file: originalVideo,
+                                            type: 'video/mp4',
+                                            tracks: [{ 
+                                                file: jw.subsbn,
+                                                label: 'Bangla',
+                                                kind: 'captions'
+                                            },{ 
+                                                file: jw.subsen,
+                                                label: 'English',
+                                                kind: 'captions',
+                                                "default": true
+                                            }]
+                                        }]);
+                                        player.play();
+                                    });
+                                }, 300);
+                            });
+                        }
+
+                        /* POST-ROLL */
+                        if (ads.post && ads.post.length) {
+                            player.on('complete', function () {
+                                if (adPlaying || postRollDone) return;
+                                postRollDone = true;
+                                isPlayingAd = true;
+
+                                var ad = getRandomAd(ads.post);
+                                player.load([{ file: ad, type: 'video/mp4' }]);
+                                player.play();
+                                
+                                player.once('complete', function() {
+                                    isPlayingAd = false;
+                                });
+                            });
+                        }
+                    })
+                    .catch(function (err) {
+                        console.warn('Sunplex Ads: failed to load config', err);
+                    });
+                });
+            }
 
             const isAutoplayEnabled = <?php echo $is_autoplay_enabled ? 'true' : 'false'; ?>;
             // Listen for playback time updates to trigger remaining countdown
@@ -617,7 +863,6 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
             }
 
             function redirectToNext(nextUrl) {
-                // Exit fullscreen inside the player iframe
                 if (document.exitFullscreen) {
                     document.exitFullscreen().catch(function() {});
                 } else if (document.webkitExitFullscreen) {
@@ -676,7 +921,6 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
                         const nextUrl = urlParams.get('next_url');
                         const card = document.querySelector('.next-episode-card');
                         
-                        // If video ends and countdown hasn't run or is currently active, redirect
                         if (nextUrl && (!countdownTriggered || (card && card.classList.contains('active')))) {
                             clearInterval(countdownInterval);
                             redirectToNext(nextUrl);
