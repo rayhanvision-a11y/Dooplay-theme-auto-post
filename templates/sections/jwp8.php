@@ -9,13 +9,13 @@ $post_ads = get_option('sunplex_post_ads', []);
 $ad_schedule = [];
 
 if ($is_ads_enabled) {
-    $plugin_url = plugins_url('sunplex-ads-system/');
+    $wrapper_url = defined('SP_SLIDERS_URL') ? SP_SLIDERS_URL . 'templates/vast-wrapper.php' : plugins_url('SunPlex-Smart-Slider/templates/vast-wrapper.php');
     if (is_array($pre_ads) && !empty($pre_ads)) {
         foreach ($pre_ads as $ad_url) {
             if (!empty($ad_url)) {
                 $ad_schedule[] = [
                     'offset' => 'pre',
-                    'tag'    => $plugin_url . 'vast-wrapper.php?url=' . urlencode($ad_url)
+                    'tag'    => $wrapper_url . '?url=' . urlencode($ad_url)
                 ];
             }
         }
@@ -25,7 +25,7 @@ if ($is_ads_enabled) {
             if (!empty($ad_url)) {
                 $ad_schedule[] = [
                     'offset' => 'post',
-                    'tag'    => $plugin_url . 'vast-wrapper.php?url=' . urlencode($ad_url)
+                    'tag'    => $wrapper_url . '?url=' . urlencode($ad_url)
                 ];
             }
         }
