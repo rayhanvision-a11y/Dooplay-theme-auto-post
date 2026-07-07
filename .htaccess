@@ -1,0 +1,8 @@
+# Prevent directory listing inside SunPlex Smart Slider plugin directory
+Options -Indexes
+
+# Prevent direct HTTP browser access to PHP files for maximum security
+<FilesMatch "\.php$">
+    Order Deny,Allow
+    Deny from all
+</FilesMatch>

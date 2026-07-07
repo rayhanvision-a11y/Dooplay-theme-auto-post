@@ -1,0 +1,845 @@
+/* ============================================================
+   SUNPLEX STUDIO — UNIFIED CSS (NX & TR)
+   Hobuho Original Design maintained.
+============================================================ */
+
+/* NX Style (Coming Soon) */
+.nx-wrap {
+   --nxr: #fb4c01;
+   width: 100%;
+   position: relative;
+   padding-bottom: 20px;
+   overflow: clip;
+}
+
+.nx-head {
+   display: flex;
+   align-items: center;
+   gap: 14px;
+   padding: 15px 10px;
+}
+
+.nx-title-lbl {
+   font-size: 20px;
+   font-weight: 500;
+   padding-left: 10px;
+   border-left: solid 3px #408BEA;
+   color: #fff;
+}
+
+.nx-tabs {
+   display: inline-flex;
+   border: 1px solid rgba(255, 255, 255, .14);
+   border-radius: 100px;
+   padding: 3px;
+   background: rgba(255, 255, 255, .04);
+   position: relative;
+}
+
+.nx-pill {
+   position: absolute;
+   top: 3px;
+   height: calc(100% - 6px);
+   background: var(--nxr);
+   border-radius: 100px;
+   transition: left .35s cubic-bezier(0.2, 0.8, 0.2, 1), width .35s cubic-bezier(0.2, 0.8, 0.2, 1);
+   z-index: 0;
+}
+
+.nx-tab {
+   position: relative;
+   z-index: 1;
+   background: none;
+   border: none;
+   color: #888;
+   font-size: 11px;
+   font-weight: 600;
+   padding: 5px 16px;
+   border-radius: 100px;
+   cursor: pointer;
+   line-height: 1;
+   transition: color .3s ease;
+}
+
+.nx-tab.active {
+   color: #fff;
+}
+
+.nx-nav {
+   margin-left: auto;
+   display: flex;
+   gap: 5px;
+}
+
+.nx-nav button {
+   width: 28px;
+   height: 28px;
+   background: rgba(255, 255, 255, .06);
+   border: 1px solid rgba(255, 255, 255, .12);
+   border-radius: 50%;
+   color: #888;
+   font-size: 16px;
+   cursor: pointer;
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   transition: all .2s;
+}
+
+.nx-nav button:hover {
+   background: rgba(255, 255, 255, .14);
+   color: #fff;
+}
+
+.nx-carousel-outer {
+   position: relative;
+   min-height: 280px;
+   padding: 0 45px;
+}
+
+.nx-loader {
+   position: absolute;
+   inset: 0;
+   z-index: 300;
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   background: transparent;
+}
+
+.nx-spinner {
+   width: 28px;
+   height: 28px;
+   border: 2.5px solid rgba(255, 255, 255, .1);
+   border-top-color: var(--nxr);
+   border-radius: 50%;
+   animation: nx-spin .65s linear infinite;
+}
+
+@keyframes nx-spin {
+   to {
+      transform: rotate(360deg);
+   }
+}
+
+/* Owl 1.x & 2.x Sync */
+.owl-carousel {
+   display: block;
+   width: 100%;
+   position: relative;
+   z-index: 1;
+   min-height: 200px;
+   opacity: 1 !important;
+}
+
+.owl-wrapper-outer,
+.owl-stage-outer {
+   overflow: visible !important;
+   padding: 0 0 100px !important;
+   margin-bottom: -90px;
+}
+
+.owl-wrapper,
+.owl-stage {
+   overflow: visible !important;
+}
+
+.owl-item {
+   position: relative;
+   z-index: 1;
+   padding: 12px 10px;
+   overflow: visible !important;
+}
+
+.owl-item {
+   position: relative;
+   z-index: 1;
+   padding: 12px 10px;
+}
+
+.nx-item {
+   position: relative;
+   cursor: pointer;
+   border-radius: 8px;
+   transition: transform .5s cubic-bezier(0.33, 1, 0.68, 1);
+   min-height: 100px;
+}
+
+.nx-item.nx-push-left-full {
+   transform: translateX(-100%);
+}
+
+.nx-item.nx-push-right-full {
+   transform: translateX(100%);
+}
+
+.nx-poster-wrap {
+   width: 100%;
+   overflow: hidden;
+   background: #1a1a1a;
+   position: relative;
+   transition: opacity .2s;
+   aspect-ratio: 2/3;
+   height: auto;
+}
+
+.nx-poster-img {
+   width: 100%;
+   height: 100%;
+   object-fit: cover;
+   display: block;
+   transition: all .5s ease-in-out;
+}
+
+.nx-item:hover .nx-poster-img {
+   transform: scale(1.2);
+   filter: blur(2px) brightness(.3);
+}
+
+.nx-rank {
+   position: absolute;
+   bottom: 2px;
+   right: 25px;
+   font-size: 120px;
+   font-weight: 900;
+   color: transparent;
+   -webkit-text-stroke: 2px rgba(255, 255, 255, 0.2);
+   line-height: 0.8;
+   z-index: 5;
+   pointer-events: none;
+   letter-spacing: -12px;
+   font-style: italic;
+}
+
+.nx-top-badge {
+   position: absolute;
+   top: 8px;
+   left: 8px;
+   background: var(--nxr);
+   color: #fff;
+   font-size: 9px;
+   font-weight: 800;
+   padding: 4px 8px;
+   text-transform: uppercase;
+   z-index: 4;
+}
+
+.nx-card {
+   position: absolute;
+   top: 0;
+   bottom: 0;
+   width: 200%;
+   background: #141414;
+   z-index: 50;
+   opacity: 0;
+   pointer-events: none;
+   transition: all 0.4s cubic-bezier(0.33, 1, 0.68, 1);
+   transform: scaleX(0.5);
+   transform-origin: center;
+}
+
+.nx-item.nx-hovered .nx-card {
+   opacity: 1;
+   pointer-events: all;
+   transform: scaleX(1) scale(1.1);
+   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+}
+
+.nx-item.nx-expand-right .nx-card {
+   left: 0;
+   transform-origin: left center;
+}
+
+.nx-item.nx-expand-left .nx-card {
+   left: auto;
+   right: 0;
+   transform-origin: right center;
+}
+
+.nx-card-media {
+   position: absolute;
+   inset: 0;
+   background: #141414;
+   overflow: hidden;
+}
+
+.nx-card-bd {
+   position: absolute;
+   inset: 0;
+   width: 100%;
+   height: 100%;
+   object-fit: cover;
+   z-index: 1;
+}
+
+.nx-card-yt {
+   position: absolute;
+   inset: 0;
+   z-index: 2;
+   opacity: 0;
+   transition: opacity .5s ease;
+}
+
+.nx-card-yt.nx-yt-ready {
+   opacity: 1;
+}
+
+.nx-card-yt iframe {
+   position: absolute;
+   inset: 0;
+   width: 100%;
+   height: 100%;
+   border: none;
+}
+
+.nx-wait-txt {
+   position: absolute;
+   top: 40%;
+   left: 0;
+   width: 100%;
+   text-align: center;
+   color: var(--nxr);
+   font-size: 14px;
+   z-index: 1;
+   animation: nx-pulse 1.5s infinite;
+}
+
+@keyframes nx-pulse {
+
+   0%,
+   100% {
+      opacity: 0.4
+   }
+
+   50% {
+      opacity: 1
+   }
+}
+
+.nx-mute {
+   position: absolute;
+   top: 10px;
+   right: 10px;
+   z-index: 10;
+   width: 26px;
+   height: 26px;
+   background: transparent;
+   border: 1px solid rgba(255, 255, 255, .6);
+   border-radius: 50%;
+   color: #fff;
+   cursor: pointer;
+   display: flex;
+   align-items: center;
+   justify-content: center;
+}
+
+.nx-card-overlay-info {
+   position: absolute;
+   bottom: 0;
+   left: 0;
+   width: 100%;
+   padding: 14px;
+   z-index: 10;
+}
+
+.nx-card-title {
+   font-size: 16px;
+   font-weight: 800;
+   color: #fff;
+   margin: 0 0 4px;
+}
+
+.nx-card-meta {
+   display: flex;
+   align-items: center;
+   gap: 6px;
+   font-size: 10px;
+   color: #ccc;
+   font-weight: 600;
+}
+
+.nx-rating-badge {
+   background: #fff;
+   color: #000;
+   padding: 1px 4px;
+   border-radius: 2px;
+   font-weight: 800;
+}
+
+/* TR Style (Trending) */
+.tr-wrap {
+   --trr: #fb4c01;
+   width: 100%;
+   position: relative;
+   overflow: clip;
+}
+
+.tr-head {
+   display: flex;
+   align-items: center;
+   gap: 14px;
+   padding: 15px 10px;
+}
+
+.tr-title-lbl {
+   font-size: 20px;
+   font-weight: 500;
+   padding-left: 10px;
+   border-left: solid 3px #408BEA;
+   color: #fff;
+}
+
+.tr-tabs {
+   display: inline-flex;
+   border: 1px solid rgba(255, 255, 255, .14);
+   border-radius: 100px;
+   padding: 3px;
+   background: rgba(255, 255, 255, .04);
+   position: relative;
+}
+
+.tr-pill {
+   position: absolute;
+   top: 3px;
+   height: calc(100% - 6px);
+   background: var(--trr);
+   border-radius: 100px;
+   transition: left .35s cubic-bezier(0.2, 0.8, 0.2, 1), width .35s cubic-bezier(0.2, 0.8, 0.2, 1);
+   z-index: 0;
+}
+
+.tr-tab {
+   position: relative;
+   z-index: 1;
+   background: none;
+   border: none;
+   color: #888;
+   font-size: 11px;
+   font-weight: 600;
+   padding: 5px 16px;
+   border-radius: 100px;
+   cursor: pointer;
+   line-height: 1;
+   transition: color .3s ease;
+}
+
+.tr-tab.active {
+   color: #fff;
+}
+
+.tr-nav {
+   margin-left: auto;
+   display: flex;
+   gap: 5px;
+}
+
+.tr-nav button {
+   width: 28px;
+   height: 28px;
+   background: rgba(255, 255, 255, .06);
+   border: 1px solid rgba(255, 255, 255, .12);
+   border-radius: 50%;
+   color: #888;
+   font-size: 16px;
+   cursor: pointer;
+   display: flex;
+   align-items: center;
+   justify-content: center;
+}
+
+.tr-carousel-outer {
+   position: relative;
+}
+
+.tr-loader {
+   position: absolute;
+   inset: 0;
+   z-index: 300;
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   background: transparent;
+}
+
+.tr-spinner {
+   width: 28px;
+   height: 28px;
+   border: 2.5px solid rgba(255, 255, 255, .1);
+   border-top-color: var(--trr);
+   border-radius: 50%;
+   animation: tr-spin .65s linear infinite;
+}
+
+@keyframes tr-spin {
+   to {
+      transform: rotate(360deg);
+   }
+}
+
+.tr-item {
+   position: relative;
+   cursor: pointer;
+   border-radius: 8px;
+   transition: transform .5s cubic-bezier(0.33, 1, 0.68, 1);
+   min-height: 100px;
+}
+
+.tr-item.tr-push-left-full {
+   transform: translateX(-100%);
+}
+
+.tr-item.tr-push-right-full {
+   transform: translateX(100%);
+}
+
+@keyframes spShimmer {
+   0% {
+      background-position: -200% 0;
+   }
+   100% {
+      background-position: 200% 0;
+   }
+}
+
+.tr-poster-wrap {
+   width: 100%;
+   overflow: hidden;
+   background: linear-gradient(90deg, #18181b 25%, #27272a 50%, #18181b 75%);
+   background-size: 200% 100%;
+   animation: spShimmer 1.8s infinite linear;
+   position: relative;
+   transition: opacity .2s;
+   aspect-ratio: 2/3;
+   height: auto;
+}
+
+.tr-poster-img {
+   width: 100%;
+   height: 100%;
+   object-fit: cover;
+   display: block;
+   opacity: 0;
+   transition: transform .5s ease-in-out, opacity .4s ease !important;
+}
+
+.tr-poster-img.loaded {
+   opacity: 1;
+}
+
+.tr-item:hover .tr-poster-img {
+   transform: scale(1.2);
+   filter: blur(2px) brightness(.3);
+}
+
+.tr-rank {
+   position: absolute;
+   bottom: 0px;
+   right: 25px;
+   font-size: 120px;
+   font-weight: 900;
+   color: transparent;
+   -webkit-text-stroke: 2px rgba(255, 255, 255, 0.2);
+   line-height: 0.8;
+   z-index: 5;
+   pointer-events: none;
+   letter-spacing: -12px;
+   font-style: italic;
+}
+
+.tr-top-badge {
+   position: absolute;
+   top: 8px;
+   left: 8px;
+   background: var(--trr);
+   color: #fff;
+   font-size: 9px;
+   font-weight: 800;
+   padding: 4px 8px;
+   text-transform: uppercase;
+   z-index: 4;
+}
+
+.tr-card {
+   position: absolute;
+   top: 0;
+   bottom: 0;
+   width: 200%;
+   background: #141414;
+   z-index: 50;
+   opacity: 0;
+   pointer-events: none;
+   transition: all 0.4s cubic-bezier(0.33, 1, 0.68, 1);
+   transform: scaleX(0.5);
+   transform-origin: center;
+}
+
+.tr-item.tr-hovered .tr-card {
+   opacity: 1;
+   pointer-events: all;
+   transform: scaleX(1) scale(1.1);
+   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+}
+
+.tr-item.tr-expand-right .tr-card {
+   left: 0;
+   transform-origin: left center;
+}
+
+.tr-item.tr-expand-left .tr-card {
+   left: auto;
+   right: 0;
+   transform-origin: right center;
+}
+
+.tr-card-media {
+   position: absolute;
+   inset: 0;
+   background: #141414;
+   overflow: hidden;
+}
+
+/* 1. Poster image layer inside expanded card */
+.tr-card-poster {
+   position: absolute;
+   inset: 0;
+   width: 100%;
+   height: 100%;
+   object-fit: cover;
+   z-index: 2;
+   opacity: 1;
+   transition: opacity 0.5s cubic-bezier(0.33, 1, 0.68, 1);
+}
+
+.tr-item.tr-hovered.tr-details-loaded .tr-card-poster {
+   opacity: 0;
+}
+
+/* 2. Backdrop image layer inside expanded card */
+.tr-card-bd {
+   position: absolute;
+   inset: 0;
+   width: 100%;
+   height: 100%;
+   object-fit: cover;
+   z-index: 1;
+   opacity: 0;
+   transition: opacity 0.5s cubic-bezier(0.33, 1, 0.68, 1);
+}
+
+.tr-item.tr-hovered.tr-details-loaded .tr-card-bd {
+   opacity: 1;
+}
+
+.tr-card-yt {
+   position: absolute;
+   inset: 0;
+   z-index: 2;
+   opacity: 0;
+   transition: opacity .5s ease;
+   pointer-events: none !important;
+}
+
+.tr-card-yt.tr-yt-ready {
+   opacity: 1;
+}
+
+.tr-card-yt iframe {
+   position: absolute;
+   inset: 0;
+   width: 100%;
+   height: 100%;
+   border: none;
+   pointer-events: none !important;
+}
+
+.tr-wait-txt {
+   position: absolute;
+   top: 40%;
+   left: 0;
+   width: 100%;
+   text-align: center;
+   color: var(--trr);
+   font-size: 14px;
+   z-index: 1;
+   animation: tr-pulse 1.5s infinite;
+}
+
+@keyframes tr-pulse {
+
+   0%,
+   100% {
+      opacity: 0.4
+   }
+
+   50% {
+      opacity: 1
+   }
+}
+
+.tr-mute {
+   position: absolute;
+   top: 10px;
+   right: 10px;
+   z-index: 20;
+   width: 26px;
+   height: 26px;
+   background: transparent;
+   border: 1px solid rgba(255, 255, 255, .6);
+   border-radius: 50%;
+   color: #fff;
+   cursor: pointer;
+   display: flex;
+   align-items: center;
+   justify-content: center;
+}
+
+.tr-play-link {
+   position: absolute;
+   inset: 0;
+   z-index: 20;
+   width: 100%;
+   height: 100%;
+   opacity: 0 !important;
+   pointer-events: none;
+   transition: opacity 0.5s cubic-bezier(0.33, 1, 0.68, 1);
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   text-decoration: none;
+   cursor: pointer;
+}
+
+.tr-item.tr-hovered.tr-details-loaded .tr-play-link {
+   opacity: 1 !important;
+   pointer-events: all;
+}
+
+.tr-play-link .play4 {
+   width: 48px;
+   height: 48px;
+   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='white'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E") no-repeat center;
+   background-size: contain;
+   transition: transform .2s;
+   pointer-events: none;
+}
+
+.tr-play-link:hover .play4 {
+   transform: scale(1.1);
+}
+
+
+.tr-card-overlay-info {
+   position: absolute;
+   bottom: 0;
+   left: 0;
+   width: 100%;
+   padding: 14px;
+   z-index: 10;
+   opacity: 0;
+   transform: translateY(15px);
+   transition: opacity 0.5s cubic-bezier(0.33, 1, 0.68, 1) 0.1s, transform 0.5s cubic-bezier(0.33, 1, 0.68, 1) 0.1s;
+}
+
+.tr-item.tr-hovered.tr-details-loaded .tr-card-overlay-info {
+   opacity: 1;
+   transform: translateY(0);
+}
+
+/* Overriding style.css controls to synchronize with 2-phase load */
+.tr-ctrls {
+   opacity: 0 !important;
+   pointer-events: none;
+   transition: opacity 0.4s cubic-bezier(0.33, 1, 0.68, 1) !important;
+}
+
+.tr-item.tr-hovered.tr-details-loaded .tr-ctrls {
+   opacity: 1 !important;
+   pointer-events: all;
+}
+
+.tr-card-title {
+   font-size: 16px;
+   font-weight: 800;
+   color: #fff;
+   margin: 0 0 4px;
+}
+
+.tr-card-meta {
+   display: flex;
+   align-items: center;
+   gap: 6px;
+   font-size: 10px;
+   color: #ccc;
+   font-weight: 600;
+}
+
+.tr-rating-badge {
+   background: #fff;
+   color: #000;
+   padding: 1px 4px;
+   border-radius: 2px;
+   font-weight: 800;
+}
+
+/* Genre Slider Sync */
+.sp-genre-slider .tr-head button {
+   width: 28px;
+   height: 28px;
+   border-radius: 50%;
+   background: rgba(255, 255, 255, 0.06);
+   border: 1px solid rgba(255, 255, 255, 0.12);
+   color: #888;
+   cursor: pointer;
+}
+
+.sp-genre-slider .owl-pagination {
+   display: none !important;
+}
+
+/* Drag fix: prevent browser from dragging images and links instead of carousel sliding */
+.tr-item img,
+.tr-item a {
+   -webkit-user-drag: none !important;
+   user-drag: none !important;
+   -webkit-user-select: none !important;
+   user-select: none !important;
+}
+
+/* Strict global iframe resets to prevent theme border/shadow conflicts across all sites */
+.sp-main-slider-wrap iframe,
+.sp-trailer-container iframe,
+.sp-auto-preview iframe,
+.tr-wrap iframe,
+.tr-card-yt iframe,
+.nx-card-yt iframe,
+.trending-owl iframe,
+.upcoming-owl iframe,
+.sp-main-owl iframe {
+   border: 0 !important;
+   border-width: 0 !important;
+   outline: none !important;
+   box-shadow: none !important;
+   background: none !important;
+}
+
+/* Disable card expansion, hover scale, and trailer loading on mobile (width <= 767px) */
+@media (max-width: 767px) {
+    .nx-card, .tr-card {
+        display: none !important;
+        opacity: 0 !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+        transform: none !important;
+    }
+    .nx-item, .tr-item {
+        transform: none !important;
+        pointer-events: auto !important;
+    }
+    .nx-item:hover, .tr-item:hover {
+        transform: none !important;
+    }
+    .nx-item:hover .nx-poster-img, .tr-item:hover .tr-poster-img {
+        transform: none !important;
+        filter: none !important;
+    }
+}
