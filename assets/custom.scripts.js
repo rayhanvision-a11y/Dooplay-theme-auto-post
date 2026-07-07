@@ -68,13 +68,19 @@ jQuery(document).ready(function($) {
         var autoPlayRequested = urlParams.get('autoplay') === '1';
 
         if (autoPlayRequested) {
-            // Wait for elements to load, then trigger click on the first player option
-            setTimeout(function() {
+            // Click the first player option immediately as soon as it becomes available in the DOM
+            var clickInterval = setInterval(function() {
                 var $firstOption = $('#playeroptions li:first-child, .playeroptions li:first-child');
                 if ($firstOption.length) {
                     $firstOption.click();
+                    clearInterval(clickInterval);
                 }
-            }, 1000);
+            }, 50);
+
+            // Timeout fallback to clear interval after 5 seconds to avoid memory leaks
+            setTimeout(function() {
+                clearInterval(clickInterval);
+            }, 5000);
         }
     }
 });
