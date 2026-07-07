@@ -345,21 +345,7 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
             function getOutroStart() { return autoOutroStart !== null ? autoOutroStart : manualOutroStart; }
             function getOutroEnd() { return autoOutroEnd !== null ? autoOutroEnd : manualOutroEnd; }
 
-            // Append custom skip buttons inside player container
-            const playerContainer = document.getElementById('player');
-            if (playerContainer) {
-                const introWrapper = document.createElement('div');
-                introWrapper.id = 'sp-skip-intro-wrapper';
-                introWrapper.className = 'sp-skip-container';
-                introWrapper.innerHTML = '<button id="sp-skip-intro-btn" class="sp-skip-btn">Skip Intro ➔</button>';
-                playerContainer.appendChild(introWrapper);
 
-                const outroWrapper = document.createElement('div');
-                outroWrapper.id = 'sp-skip-outro-wrapper';
-                outroWrapper.className = 'sp-skip-container';
-                outroWrapper.innerHTML = '<button id="sp-skip-outro-btn" class="sp-skip-btn">Skip Credits ➔</button>';
-                playerContainer.appendChild(outroWrapper);
-            }
 
             // Click Handlers using event delegation
             $('#player').on('click', '#sp-skip-intro-btn', function(e) {
@@ -429,6 +415,23 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
             }
 
             player.on('ready', function() {
+                const playerContainer = document.getElementById('player');
+                if (playerContainer) {
+                    $('#sp-skip-intro-wrapper').remove();
+                    $('#sp-skip-outro-wrapper').remove();
+
+                    const introWrapper = document.createElement('div');
+                    introWrapper.id = 'sp-skip-intro-wrapper';
+                    introWrapper.className = 'sp-skip-container';
+                    introWrapper.innerHTML = '<button id="sp-skip-intro-btn" class="sp-skip-btn">Skip Intro ➔</button>';
+                    playerContainer.appendChild(introWrapper);
+
+                    const outroWrapper = document.createElement('div');
+                    outroWrapper.id = 'sp-skip-outro-wrapper';
+                    outroWrapper.className = 'sp-skip-container';
+                    outroWrapper.innerHTML = '<button id="sp-skip-outro-btn" class="sp-skip-btn">Skip Credits ➔</button>';
+                    playerContainer.appendChild(outroWrapper);
+                }
                 setTimeout(drawTimelineMarkers, 1200);
             });
             player.on('meta', drawTimelineMarkers);
