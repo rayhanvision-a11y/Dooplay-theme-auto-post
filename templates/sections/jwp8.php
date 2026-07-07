@@ -31,7 +31,7 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
             .sp-skip-container {
                 position: absolute;
                 bottom: 80px;
-                right: 20px;
+                left: 20px;
                 z-index: 2147483647;
                 display: none;
                 pointer-events: none;
