@@ -10,24 +10,28 @@ $ad_schedule = [];
 
 if ($is_ads_enabled) {
     $wrapper_url = get_rest_url(null, 'sunplex-smart-slider/v1/vast-ad');
+    
+    // Select one random pre-roll ad from the array
     if (is_array($pre_ads) && !empty($pre_ads)) {
-        foreach ($pre_ads as $ad_url) {
-            if (!empty($ad_url)) {
-                $ad_schedule[] = [
-                    'offset' => 'pre',
-                    'tag'    => $wrapper_url . '?url=' . urlencode($ad_url)
-                ];
-            }
+        $valid_pre_ads = array_values(array_filter($pre_ads));
+        if (!empty($valid_pre_ads)) {
+            $random_pre_ad = $valid_pre_ads[array_rand($valid_pre_ads)];
+            $ad_schedule[] = [
+                'offset' => 'pre',
+                'tag'    => $wrapper_url . '?url=' . urlencode($random_pre_ad)
+            ];
         }
     }
+    
+    // Select one random post-roll ad from the array
     if (is_array($post_ads) && !empty($post_ads)) {
-        foreach ($post_ads as $ad_url) {
-            if (!empty($ad_url)) {
-                $ad_schedule[] = [
-                    'offset' => 'post',
-                    'tag'    => $wrapper_url . '?url=' . urlencode($ad_url)
-                ];
-            }
+        $valid_post_ads = array_values(array_filter($post_ads));
+        if (!empty($valid_post_ads)) {
+            $random_post_ad = $valid_post_ads[array_rand($valid_post_ads)];
+            $ad_schedule[] = [
+                'offset' => 'post',
+                'tag'    => $wrapper_url . '?url=' . urlencode($random_post_ad)
+            ];
         }
     }
 }
