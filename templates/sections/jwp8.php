@@ -416,8 +416,12 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
                     $('.jw-slider-time').append(marker);
                 }
                 
-                const introStart = getIntroStart();
-                if (introStart !== null && introStart > 0 && introStart < duration) {
+                var introStart = getIntroStart();
+                if (introStart === null || introStart === undefined || introStart === '') {
+                    introStart = 0;
+                }
+                const introEnd = getIntroEnd();
+                if (introEnd !== null && introEnd !== undefined && introEnd > 0 && introStart < introEnd) {
                     const percent = (introStart / duration) * 100;
                     const marker = $('<div class="jw-custom-marker jw-intro-marker" style="position:absolute; left:' + percent + '%; top:50%; width:6px; height:6px; background:#ffffff; border-radius:50%; transform:translate(-50%, -50%); z-index:10; pointer-events:none; box-shadow:0 0 4px rgba(0,0,0,0.6);"></div>');
                     $('.jw-slider-time').append(marker);
@@ -432,7 +436,7 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
             player.on('play', drawTimelineMarkers);
             player.on('firstFrame', drawTimelineMarkers);
 
-            <?php if ($is_autoplay_enabled): ?>
+            const isAutoplayEnabled = <?php echo $is_autoplay_enabled ? 'true' : 'false'; ?>;
             // Listen for playback time updates to trigger remaining countdown
             var countdownTriggered = false;
             var countdownInterval = null;
@@ -452,9 +456,12 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
                 var remaining = duration - position;
 
                 // 1. Skip Intro Button Visibility Logic
-                const introStart = getIntroStart();
+                var introStart = getIntroStart();
+                if (introStart === null || introStart === undefined || introStart === '') {
+                    introStart = 0;
+                }
                 const introEnd = getIntroEnd();
-                if (introStart !== null && introEnd !== null && introStart < introEnd) {
+                if (introEnd !== null && introEnd !== undefined && introEnd > 0 && introStart < introEnd) {
                     if (position >= introStart && position < introEnd) {
                         if (!introButtonShown) {
                             $('#sp-skip-intro-wrapper').addClass('active');
@@ -486,7 +493,7 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
                 }
 
                 // 3. Autoplay Countdown Card
-                if (duration > (countdownDuration + 10) && remaining <= countdownDuration && !countdownTriggered) {
+                if (isAutoplayEnabled && duration > (countdownDuration + 10) && remaining <= countdownDuration && !countdownTriggered) {
                     countdownTriggered = true;
                     showNextEpisodeCard(remaining);
                 }
@@ -610,17 +617,21 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
 
             player.on('pause', () => {
                 isPaused = true;
-                const progressCircle = document.querySelector('.countdown-circle-progress');
-                if (progressCircle) {
-                    progressCircle.style.animationPlayState = 'paused';
+                if (isAutoplayEnabled) {
+                    const progressCircle = document.querySelector('.countdown-circle-progress');
+                    if (progressCircle) {
+                        progressCircle.style.animationPlayState = 'paused';
+                    }
                 }
             });
 
             player.on('play', () => {
                 isPaused = false;
-                const progressCircle = document.querySelector('.countdown-circle-progress');
-                if (progressCircle) {
-                    progressCircle.style.animationPlayState = 'running';
+                if (isAutoplayEnabled) {
+                    const progressCircle = document.querySelector('.countdown-circle-progress');
+                    if (progressCircle) {
+                        progressCircle.style.animationPlayState = 'running';
+                    }
                 }
             });
 
@@ -643,18 +654,19 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
                     }]);
                     player.play();
                 } else {
-                    const urlParams = new URLSearchParams(window.location.search);
-                    const nextUrl = urlParams.get('next_url');
-                    const card = document.querySelector('.next-episode-card');
-                    
-                    // If video ends and countdown hasn't run or is currently active, redirect
-                    if (nextUrl && (!countdownTriggered || (card && card.classList.contains('active')))) {
-                        clearInterval(countdownInterval);
-                        redirectToNext(nextUrl);
+                    if (isAutoplayEnabled) {
+                        const urlParams = new URLSearchParams(window.location.search);
+                        const nextUrl = urlParams.get('next_url');
+                        const card = document.querySelector('.next-episode-card');
+                        
+                        // If video ends and countdown hasn't run or is currently active, redirect
+                        if (nextUrl && (!countdownTriggered || (card && card.classList.contains('active')))) {
+                            clearInterval(countdownInterval);
+                            redirectToNext(nextUrl);
+                        }
                     }
                 }
             });
-            <?php endif; ?>
         </script>
     </body>
 </html>
