@@ -22,18 +22,6 @@ if ($is_ads_enabled) {
             ];
         }
     }
-    
-    // Select one random post-roll ad from the array
-    if (is_array($post_ads) && !empty($post_ads)) {
-        $valid_post_ads = array_values(array_filter($post_ads));
-        if (!empty($valid_post_ads)) {
-            $random_post_ad = $valid_post_ads[array_rand($valid_post_ads)];
-            $ad_schedule[] = [
-                'offset' => 'post',
-                'tag'    => $wrapper_url . '?url=' . urlencode($random_post_ad)
-            ];
-        }
-    }
 }
 ?>
 <!DOCTYPE html>
