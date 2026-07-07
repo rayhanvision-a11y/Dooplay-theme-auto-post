@@ -6330,29 +6330,61 @@ function sunplex_video_skip_meta_box_callback($post) {
     <div class="sunplex-meta-container" style="padding: 10px 0;">
         <div style="display: flex; gap: 20px; margin-bottom: 15px;">
             <div style="flex: 1;">
-                <label for="sunplex_intro_start" style="display:block; font-weight:bold; margin-bottom:5px;"><?php _e('Intro Start (Seconds)', 'sunplex-sliders'); ?></label>
-                <input type="number" id="sunplex_intro_start" name="sunplex_intro_start" value="<?php echo esc_attr($intro_start); ?>" style="width:100%; height:36px; font-size:14px; padding:6px 10px;" placeholder="যেমন: ০" min="0" />
+                <label for="sunplex_intro_start" style="display:block; font-weight:bold; margin-bottom:5px;"><?php _e('Intro Start (Seconds / Format - 1:20)', 'sunplex-sliders'); ?></label>
+                <input type="text" id="sunplex_intro_start" name="sunplex_intro_start" value="<?php echo esc_attr($intro_start); ?>" style="width:100%; height:36px; font-size:14px; padding:6px 10px;" placeholder="যেমন: ০ বা ১:২০" />
             </div>
             <div style="flex: 1;">
-                <label for="sunplex_intro_end" style="display:block; font-weight:bold; margin-bottom:5px;"><?php _e('Intro End (Seconds)', 'sunplex-sliders'); ?></label>
-                <input type="number" id="sunplex_intro_end" name="sunplex_intro_end" value="<?php echo esc_attr($intro_end); ?>" style="width:100%; height:36px; font-size:14px; padding:6px 10px;" placeholder="যেমন: ৯০" min="0" />
+                <label for="sunplex_intro_end" style="display:block; font-weight:bold; margin-bottom:5px;"><?php _e('Intro End (Seconds / Format - 1:20)', 'sunplex-sliders'); ?></label>
+                <input type="text" id="sunplex_intro_end" name="sunplex_intro_end" value="<?php echo esc_attr($intro_end); ?>" style="width:100%; height:36px; font-size:14px; padding:6px 10px;" placeholder="যেমন: ৪৭ বা ১:২০" />
             </div>
         </div>
         <div style="display: flex; gap: 20px; margin-bottom: 15px; border-top: 1px solid #eee; padding-top: 15px;">
             <div style="flex: 1;">
-                <label for="sunplex_outro_start" style="display:block; font-weight:bold; margin-bottom:5px;"><?php _e('End Credits / Outro Start (Seconds)', 'sunplex-sliders'); ?></label>
-                <input type="number" id="sunplex_outro_start" name="sunplex_outro_start" value="<?php echo esc_attr($outro_start); ?>" style="width:100%; height:36px; font-size:14px; padding:6px 10px;" placeholder="যেমন: ১৩২০" min="0" />
+                <label for="sunplex_outro_start" style="display:block; font-weight:bold; margin-bottom:5px;"><?php _e('End Credits / Outro Start (Seconds / Format - MM:SS)', 'sunplex-sliders'); ?></label>
+                <input type="text" id="sunplex_outro_start" name="sunplex_outro_start" value="<?php echo esc_attr($outro_start); ?>" style="width:100%; height:36px; font-size:14px; padding:6px 10px;" placeholder="যেমন: ১৩২০ বা ২২:০০" />
             </div>
             <div style="flex: 1;">
                 <label for="sunplex_outro_end" style="display:block; font-weight:bold; margin-bottom:5px;"><?php _e('End Credits / Outro End (Seconds - Optional)', 'sunplex-sliders'); ?></label>
-                <input type="number" id="sunplex_outro_end" name="sunplex_outro_end" value="<?php echo esc_attr($outro_end); ?>" style="width:100%; height:36px; font-size:14px; padding:6px 10px;" placeholder="যেমন: ১৪৪০" min="0" />
+                <input type="text" id="sunplex_outro_end" name="sunplex_outro_end" value="<?php echo esc_attr($outro_end); ?>" style="width:100%; height:36px; font-size:14px; padding:6px 10px;" placeholder="যেমন: ১৪৪০ বা ২৪:০০" />
             </div>
         </div>
         <p class="description" style="color: #666; font-size: 12px; margin-top: 5px;">
-            <?php _e('ইন্ট্রো বা ক্রেডিট স্কিপ করার জন্য ভিডিও শুরুর এবং শেষের সময় সেকেন্ডে লিখে দিন। খালি রাখলে ভিডিওর অটোমেটিক চ্যাপ্টার ট্র্যাকিং (যদি থাকে) ব্যবহৃত হবে।', 'sunplex-sliders'); ?>
+            <?php _e('ইন্ট্রো বা ক্রেডিট স্কিপ করার জন্য সময়টি সেকেন্ডে (যেমন: ৪৭) অথবা মিনিট:সেকেন্ড ফরম্যাটে (যেমন: ১:২০) লিখুন। আপনি বাংলা বা ইংরেজিতে লিখতে পারেন।', 'sunplex-sliders'); ?>
         </p>
     </div>
     <?php
+}
+
+/**
+ * Robust time parsing utility to convert Bangla digits, colons (MM:SS), and alphabetical unit text to English seconds.
+ */
+function sunplex_parse_time_to_seconds($input) {
+    if ($input === null || $input === '') {
+        return '';
+    }
+    
+    // Convert Bangla digits to English digits
+    $bangla_digits = array('০','১','২','৩','৪','৫','৬','৭','৮','৯');
+    $english_digits = array('0','1','2','3','4','5','6','7','8','9');
+    $input = str_replace($bangla_digits, $english_digits, $input);
+    
+    // Trim spaces
+    $input = trim($input);
+    
+    // Handle MM:SS or HH:MM:SS format (e.g., 1:20 or 01:20)
+    if (strpos($input, ':') !== false) {
+        $parts = explode(':', $input);
+        $parts = array_map('intval', $parts);
+        if (count($parts) === 2) {
+            return ($parts[0] * 60) + $parts[1];
+        } elseif (count($parts) === 3) {
+            return ($parts[0] * 3600) + ($parts[1] * 60) + $parts[2];
+        }
+    }
+    
+    // Extract only digits (removes 's', 'sec', spaces, etc.)
+    $digits = preg_replace('/[^0-9]/', '', $input);
+    return ($digits !== '') ? intval($digits) : '';
 }
 
 add_action('save_post', 'sunplex_save_video_skip_meta_data');
@@ -6377,10 +6409,11 @@ function sunplex_save_video_skip_meta_data($post_id) {
     foreach ($fields as $field) {
         if (isset($_POST[$field])) {
             $val = sanitize_text_field($_POST[$field]);
-            if ($val === '') {
+            $parsed_val = sunplex_parse_time_to_seconds($val);
+            if ($parsed_val === '') {
                 delete_post_meta($post_id, $field);
             } else {
-                update_post_meta($post_id, $field, intval($val));
+                update_post_meta($post_id, $field, $parsed_val);
             }
         }
     }
