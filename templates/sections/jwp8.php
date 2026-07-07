@@ -347,29 +347,6 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
 
 
 
-            // Click Handlers using event delegation
-            $('#player').on('click', '#sp-skip-intro-btn', function(e) {
-                e.preventDefault();
-                e.stopPropagation();
-                const end = getIntroEnd();
-                if (end !== null && end > 0) {
-                    player.seek(end);
-                }
-                $('#sp-skip-intro-wrapper').removeClass('active');
-            });
-
-            $('#player').on('click', '#sp-skip-outro-btn', function(e) {
-                e.preventDefault();
-                e.stopPropagation();
-                const end = getOutroEnd();
-                if (end !== null && end > 0) {
-                    player.seek(end);
-                } else {
-                    player.seek(player.getDuration() - 1);
-                }
-                $('#sp-skip-outro-wrapper').removeClass('active');
-            });
-
             // Parse embedded chapters for automatic detection
             player.on('chapters', function(event) {
                 if (event && event.chapters) {
@@ -388,18 +365,24 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
                 }
             });
 
-            // Draw white point markers on the progress bar
+            // Draw white point markers on the progress bar in Vanilla JS
             function drawTimelineMarkers() {
-                $('.jw-custom-marker').remove();
+                const existingMarkers = document.querySelectorAll('.jw-custom-marker');
+                existingMarkers.forEach(m => m.remove());
                 
                 const duration = player.getDuration();
                 if (!duration || duration <= 0) return;
+
+                const timeSlider = document.querySelector('.jw-slider-time');
+                if (!timeSlider) return;
                 
                 const outroStart = getOutroStart();
                 if (outroStart !== null && outroStart > 0 && outroStart < duration) {
                     const percent = (outroStart / duration) * 100;
-                    const marker = $('<div class="jw-custom-marker jw-outro-marker" style="position:absolute; left:' + percent + '%; top:50%; width:6px; height:6px; background:#ffffff; border-radius:50%; transform:translate(-50%, -50%); z-index:10; pointer-events:none; box-shadow:0 0 4px rgba(0,0,0,0.6);"></div>');
-                    $('.jw-slider-time').append(marker);
+                    const marker = document.createElement('div');
+                    marker.className = 'jw-custom-marker jw-outro-marker';
+                    marker.style.cssText = 'position:absolute; left:' + percent + '%; top:50%; width:6px; height:6px; background:#ffffff; border-radius:50%; transform:translate(-50%, -50%); z-index:10; pointer-events:none; box-shadow:0 0 4px rgba(0,0,0,0.6);';
+                    timeSlider.appendChild(marker);
                 }
                 
                 var introStart = getIntroStart();
@@ -409,16 +392,20 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
                 const introEnd = getIntroEnd();
                 if (introEnd !== null && introEnd !== undefined && introEnd > 0 && introStart < introEnd) {
                     const percent = (introStart / duration) * 100;
-                    const marker = $('<div class="jw-custom-marker jw-intro-marker" style="position:absolute; left:' + percent + '%; top:50%; width:6px; height:6px; background:#ffffff; border-radius:50%; transform:translate(-50%, -50%); z-index:10; pointer-events:none; box-shadow:0 0 4px rgba(0,0,0,0.6);"></div>');
-                    $('.jw-slider-time').append(marker);
+                    const marker = document.createElement('div');
+                    marker.className = 'jw-custom-marker jw-intro-marker';
+                    marker.style.cssText = 'position:absolute; left:' + percent + '%; top:50%; width:6px; height:6px; background:#ffffff; border-radius:50%; transform:translate(-50%, -50%); z-index:10; pointer-events:none; box-shadow:0 0 4px rgba(0,0,0,0.6);';
+                    timeSlider.appendChild(marker);
                 }
             }
 
             player.on('ready', function() {
                 const playerContainer = document.getElementById('player');
                 if (playerContainer) {
-                    $('#sp-skip-intro-wrapper').remove();
-                    $('#sp-skip-outro-wrapper').remove();
+                    const oldIntro = document.getElementById('sp-skip-intro-wrapper');
+                    if (oldIntro) oldIntro.remove();
+                    const oldOutro = document.getElementById('sp-skip-outro-wrapper');
+                    if (oldOutro) oldOutro.remove();
 
                     const introWrapper = document.createElement('div');
                     introWrapper.id = 'sp-skip-intro-wrapper';
@@ -431,6 +418,29 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
                     outroWrapper.className = 'sp-skip-container';
                     outroWrapper.innerHTML = '<button id="sp-skip-outro-btn" class="sp-skip-btn">Skip Credits ➔</button>';
                     playerContainer.appendChild(outroWrapper);
+
+                    // Attach click handlers directly in Vanilla JS
+                    document.getElementById('sp-skip-intro-btn').addEventListener('click', function(e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const end = getIntroEnd();
+                        if (end !== null && end > 0) {
+                            player.seek(end);
+                        }
+                        introWrapper.classList.remove('active');
+                    });
+
+                    document.getElementById('sp-skip-outro-btn').addEventListener('click', function(e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const end = getOutroEnd();
+                        if (end !== null && end > 0) {
+                            player.seek(end);
+                        } else {
+                            player.seek(player.getDuration() - 1);
+                        }
+                        outroWrapper.classList.remove('active');
+                    });
                 }
                 setTimeout(drawTimelineMarkers, 1200);
             });
@@ -465,14 +475,15 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
                 }
                 const introEnd = getIntroEnd();
                 if (introEnd !== null && introEnd !== undefined && introEnd > 0 && introStart < introEnd) {
+                    const introWrap = document.getElementById('sp-skip-intro-wrapper');
                     if (position >= introStart && position < introEnd) {
                         if (!introButtonShown) {
-                            $('#sp-skip-intro-wrapper').addClass('active');
+                            if (introWrap) introWrap.classList.add('active');
                             introButtonShown = true;
                         }
                     } else {
                         if (introButtonShown) {
-                            $('#sp-skip-intro-wrapper').removeClass('active');
+                            if (introWrap) introWrap.classList.remove('active');
                             introButtonShown = false;
                         }
                     }
@@ -482,14 +493,15 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
                 const outroStart = getOutroStart();
                 const outroEnd = getOutroEnd();
                 if (outroStart !== null && outroStart > 0 && outroStart < duration) {
+                    const outroWrap = document.getElementById('sp-skip-outro-wrapper');
                     if (position >= outroStart && (outroEnd === null || position < outroEnd)) {
                         if (!outroButtonShown) {
-                            $('#sp-skip-outro-wrapper').addClass('active');
+                            if (outroWrap) outroWrap.classList.add('active');
                             outroButtonShown = true;
                         }
                     } else {
                         if (outroButtonShown) {
-                            $('#sp-skip-outro-wrapper').removeClass('active');
+                            if (outroWrap) outroWrap.classList.remove('active');
                             outroButtonShown = false;
                         }
                     }
