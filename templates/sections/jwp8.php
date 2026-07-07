@@ -410,12 +410,14 @@ if ($is_ads_enabled && is_array($pre_ads) && !empty($pre_ads)) {
                     const introWrapper = document.createElement('div');
                     introWrapper.id = 'sp-skip-intro-wrapper';
                     introWrapper.className = 'sp-skip-container';
+                    introWrapper.style.cssText = 'position:absolute !important; bottom:100px !important; left:20px !important; z-index:2147483647 !important;';
                     introWrapper.innerHTML = '<button id="sp-skip-intro-btn" class="sp-skip-btn">Skip Intro ➔</button>';
                     playerContainer.appendChild(introWrapper);
 
                     const outroWrapper = document.createElement('div');
                     outroWrapper.id = 'sp-skip-outro-wrapper';
                     outroWrapper.className = 'sp-skip-container';
+                    outroWrapper.style.cssText = 'position:absolute !important; bottom:100px !important; left:20px !important; z-index:2147483647 !important;';
                     outroWrapper.innerHTML = '<button id="sp-skip-outro-btn" class="sp-skip-btn">Skip Credits ➔</button>';
                     playerContainer.appendChild(outroWrapper);
 
