@@ -389,13 +389,17 @@ add_filter('template_include', function($template) {
 
 // Enqueue next-episode autoplay script on frontend
 add_action('wp_enqueue_scripts', function() {
-    $module_active = (get_option('sunplex_module_autoplay_countdown', 'yes') !== 'no');
-    $autoplay_enabled = (get_option('sunplex_autoplay_countdown', 'yes') === 'yes');
-    if ($module_active && $autoplay_enabled) {
-        wp_enqueue_script('sunplex-autoplay-js', SP_SLIDERS_URL . 'assets/custom.scripts.js', ['jquery'], SP_SLIDERS_VERSION, true);
+    if (is_singular(array('movies', 'episodes'))) {
+        $module_active = (get_option('sunplex_module_autoplay_countdown', 'yes') !== 'no');
+        $autoplay_enabled = (get_option('sunplex_autoplay_countdown', 'yes') === 'yes');
+        
+        $script_path = SP_SLIDERS_PATH . 'assets/custom.scripts.js';
+        $ver = file_exists($script_path) ? filemtime($script_path) : SP_SLIDERS_VERSION;
+        
+        wp_enqueue_script('sunplex-autoplay-js', SP_SLIDERS_URL . 'assets/custom.scripts.js', ['jquery'], $ver, true);
         wp_localize_script('sunplex-autoplay-js', 'sunplex_settings', [
-            'autoplay_countdown' => 'yes',
-            'module_autoplay_countdown' => 'yes'
+            'autoplay_countdown' => $autoplay_enabled ? 'yes' : 'no',
+            'module_autoplay_countdown' => $module_active ? 'yes' : 'no'
         ]);
     }
 }, 999);
