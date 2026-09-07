@@ -13,6 +13,9 @@ window.tabHtmlCache = {};
 
 
 jQuery(document).ready(function() {
+    if (typeof jQuery !== 'undefined' && jQuery.migrateMute !== undefined) {
+        jQuery.migrateMute = true;
+    }
     if (typeof spSliders !== 'undefined' && spSliders.instantPlay === 'yes') {
         jQuery('body').addClass('sp-instant-play');
     }
@@ -40,8 +43,6 @@ function sunplex_handle_hover($item, owlSelector) {
     var $o = jQuery(owlSelector);
     if ($o.data('sunplexCarousel')) $o.data('sunplexCarousel').stop();
 
-
-
     var $oi = $item.closest('.owl-item');
     var stage = jQuery(owlSelector)[0].getBoundingClientRect(),
         item = $oi[0].getBoundingClientRect();
@@ -68,11 +69,12 @@ function sunplex_handle_hover($item, owlSelector) {
         }
     }, 450));
     
-    // Dynamic Carousel Instant Play Settings
-    if (spSliders.instantPlay === 'yes') {
+    // Instant hover play for Global Trending slider (0ms delay) or when instantPlay is enabled
+    var isTrending = $item.closest('.sp-trending-slider').length > 0;
+    if (isTrending || spSliders.instantPlay === 'yes') {
         sunplex_load_trailer($item);
     } else {
-        // Standard API delay buffer (250ms) to prevent accidental hover play
+        // Standard delay buffer (250ms) for other sliders to prevent accidental hover play
         $item.data('hoverTimer', setTimeout(function() {
             if ($item.hasClass('tr-hovered')) {
                 sunplex_load_trailer($item);
@@ -83,12 +85,25 @@ function sunplex_handle_hover($item, owlSelector) {
 
 function sunplex_load_trailer($item) {
     var id = $item.data('id'), type = $item.data('type'), localKey = $item.data('trailer');
-    if (window.trCache[id]) { sunplex_inject_trailer($item, window.trCache[id]); return; }
-    if (localKey) { window.trCache[id] = localKey; sunplex_inject_trailer($item, localKey); return; }
+
+    // 1. Always prioritize the card's explicit data-trailer attribute
+    if (localKey) { 
+        if (id) window.trCache[id] = localKey; 
+        sunplex_inject_trailer($item, localKey); 
+        return; 
+    }
+
+    // 2. Check global cache only if a valid non-empty ID is present
+    if (id && window.trCache[id]) { 
+        sunplex_inject_trailer($item, window.trCache[id]); 
+        return; 
+    }
+
+    if (!id) return;
 
     jQuery.post(spSliders.ajaxUrl, { action: 'sunplex_get_trailer', nonce: spSliders.nonce, id: id, type: type }, function (res) {
         if (res.success && res.data.trailer_key) {
-            window.trCache[id] = res.data.trailer_key;
+            if (id) window.trCache[id] = res.data.trailer_key;
             if ($item.hasClass('tr-hovered')) sunplex_inject_trailer($item, res.data.trailer_key);
         }
     });
@@ -122,8 +137,33 @@ function initHoverYTPlayer($iframe, onPlayingCallback) {
 
 function sunplex_inject_trailer($item, key) {
     if (!key) return;
+    if (typeof key === 'string') {
+        key = key.replace(/[\[\]]/g, '').trim();
+        var match = key.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=))([\w-]{11})/);
+        if (match && match[1]) key = match[1];
+    }
     var $yw = $item.find('.tr-card-yt');
-    if ($yw.find('iframe, video').length) return;
+    
+    // If trailer element already exists in DOM for this card, resume playback instantly!
+    var $existing = $yw.find('iframe, video');
+    if ($existing.length) {
+        $yw.addClass('tr-yt-ready');
+        var node = $existing[0];
+        if (node.tagName.toLowerCase() === 'video') {
+            node.currentTime = 0;
+            node.volume = window.TR_MUTED ? 0 : window.TR_VOL / 100;
+            node.muted = window.TR_MUTED;
+            node.play();
+        } else {
+            ytCmd(node, 'playVideo');
+            if (!window.TR_MUTED) {
+                ytCmd(node, 'unMute');
+                ytCmd(node, 'setVolume', [window.TR_VOL]);
+            }
+        }
+        var $s = $item.find('.tr-vol-slider'); updateVolUI($s, window.TR_MUTED ? 0 : window.TR_VOL);
+        return;
+    }
 
     var isLocal = (key.indexOf('http') === 0 || key.indexOf('/') === 0 || key.indexOf('.mp4') !== -1);
     if (isLocal) {
@@ -131,14 +171,10 @@ function sunplex_inject_trailer($item, key) {
         $yw.html($vid).addClass('tr-yt-ready');
         var v = $vid[0]; v.volume = window.TR_MUTED ? 0 : window.TR_VOL / 100; v.muted = window.TR_MUTED;
     } else {
-        var src = 'https://www.youtube.com/embed/' + key + '?autoplay=1&mute=' + (window.TR_MUTED ? 1 : 0) + '&controls=0&rel=0&showinfo=0&iv_load_policy=3&modestbranding=1&enablejsapi=1&vq=hd1080&widget_referrer=' + encodeURIComponent(window.location.origin) + '&origin=' + encodeURIComponent(window.location.origin);
+        var src = 'https://www.youtube.com/embed/' + key + '?autoplay=1&mute=' + (window.TR_MUTED ? 1 : 0) + '&controls=0&rel=0&showinfo=0&iv_load_policy=3&modestbranding=1&enablejsapi=1&playsinline=1';
         var $ifr = jQuery('<iframe src="' + src + '" frameborder="0" allow="autoplay; encrypted-media"></iframe>');
         
-        $yw.html($ifr); // Load but keep hidden
-        
-        if (spSliders.instantPlay === 'yes') {
-            $yw.addClass('tr-yt-ready');
-        }
+        $yw.html($ifr).addClass('tr-yt-ready');
         
         initHoverYTPlayer($ifr, function() {
             if ($item.hasClass('tr-hovered')) {
@@ -157,10 +193,23 @@ function sunplex_reset_card($item, owlSelector) {
     $item.removeClass('tr-hovered tr-details-loaded tr-expand-left tr-expand-right');
     jQuery('.tr-item').removeClass('tr-push-left-full tr-push-right-full');
     $item.closest('.tr-wrap').removeClass('sp-has-hovered-card');
+    
     setTimeout(function () {
         if (!$item.hasClass('tr-hovered')) {
             $item.closest('.owl-item').css('z-index', '');
-            $item.find('.tr-card-yt').removeClass('tr-yt-ready').empty();
+            var $yw = $item.find('.tr-card-yt');
+            $yw.removeClass('tr-yt-ready');
+            
+            var $media = $yw.find('iframe, video');
+            if ($media.length) {
+                var node = $media[0];
+                if (node.tagName.toLowerCase() === 'video') {
+                    node.pause();
+                } else {
+                    ytCmd(node, 'pauseVideo');
+                }
+            }
+
             var $o = jQuery(owlSelector);
             if (!$o.find('.tr-item.tr-hovered').length) {
                 var customSpeed = $o.data('spAutoplaySpeed') || 10000;
@@ -171,18 +220,7 @@ function sunplex_reset_card($item, owlSelector) {
 }
 
 function sunplex_preload_all_trailers($wrap) {
-    $wrap.find('.tr-item').each(function() {
-        var $item = jQuery(this);
-        var id = $item.data('id'), type = $item.data('type'), localKey = $item.data('trailer');
-        if (window.trCache[id]) return;
-        if (localKey) { window.trCache[id] = localKey; return; }
-        
-        jQuery.post(spSliders.ajaxUrl, { action: 'sunplex_get_trailer', nonce: spSliders.nonce, id: id, type: type }, function (res) {
-            if (res.success && res.data.trailer_key) {
-                window.trCache[id] = res.data.trailer_key;
-            }
-        });
-    });
+    return;
 }
 
 function spSlidersInit(wrapSelector, owlSelector, speed, itemsCount, mode) {
@@ -291,7 +329,8 @@ function spSlidersInit(wrapSelector, owlSelector, speed, itemsCount, mode) {
 
     $wrap.on('mouseenter', '.tr-item', function () {
         var $item = jQuery(this);
-        if (window.innerWidth > 768) {
+        // Skip hover expand on touch devices — prevents iPhone freeze on menu tap
+        if (window.innerWidth > 768 && !('ontouchstart' in window)) {
             clearTimeout($item.data('spHoverTimer'));
             clearTimeout($item.data('spLeaveTimer'));
 
@@ -313,7 +352,7 @@ function spSlidersInit(wrapSelector, owlSelector, speed, itemsCount, mode) {
     });
     $wrap.on('mouseleave', '.tr-item', function () {
         var $item = jQuery(this);
-        if (window.innerWidth > 768) {
+        if (window.innerWidth > 768 && !('ontouchstart' in window)) {
             clearTimeout($item.data('spHoverTimer'));
             clearTimeout($item.data('spLeaveTimer'));
 
@@ -492,9 +531,7 @@ jQuery(window).on('load', function() {
 
             // Dispatch standard HTMLEvents change
             try {
-                var event = document.createEvent('HTMLEvents');
-                event.initEvent('change', true, true);
-                $combo[0].dispatchEvent(event);
+                $combo[0].dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
             } catch (e) {
                 console.error("[SunPlex Translate] Native event dispatch failed:", e);
             }
@@ -502,14 +539,14 @@ jQuery(window).on('load', function() {
             // Trigger jQuery change event just in case
             $combo.trigger('change');
         } else {
-            console.log("[SunPlex Translate] Google Translate selector not found yet. Retrying... (" + spTranslateRetries + "/120)");
-            if (spTranslateRetries < 120) { // Retry for up to 18 seconds
+            console.log("[SunPlex Translate] Google Translate selector not found yet. Retrying... (" + spTranslateRetries + "/20)");
+            if (spTranslateRetries < 20) { // Retry for up to 3 seconds (was 18s — caused iOS main-thread congestion)
                 spTranslateRetries++;
                 setTimeout(function() {
                     spTriggerGoogleTranslate(langCode);
                 }, 150);
             } else {
-                console.warn("[SunPlex Translate] Google Translate selector did not load within 18 seconds.");
+                console.warn("[SunPlex Translate] Google Translate selector did not load within 3 seconds.");
             }
         }
     }
@@ -790,30 +827,36 @@ jQuery(window).on('load', function() {
         
         // Sync UI on load
         spSyncSwitcherUI(savedLang);
+        // Hard safety: always restore body visibility after 2s regardless of translate status.
+        // Without this, iOS devices with ad-blockers or slow networks get a permanently black page.
+        var fouc_hard_timer = setTimeout(function() {
+            var s = document.getElementById('sp-fouc-shield');
+            if (s && s.parentNode) s.parentNode.removeChild(s);
+            document.body.style.removeProperty('opacity');
+            document.body.style.removeProperty('transition');
+        }, 2000);
+
         if (savedLang !== 'en') {
             spApplyLocalUITranslation(savedLang);
             spSetTranslateCookie(savedLang); // Safe cookie sync on startup
             spTranslateRetries = 0;
             spTriggerGoogleTranslate(savedLang);
-            
+
             // Smoothly remove FOUC shield to fade-in the fully translated page
             setTimeout(function() {
                 var shield = document.getElementById('sp-fouc-shield');
                 if (shield) {
-                    $('body').css({
-                        'opacity': '0',
-                        'transition': 'opacity 0.4s ease'
-                    });
+                    clearTimeout(fouc_hard_timer);
+                    $('body').css({ 'opacity': '0', 'transition': 'opacity 0.4s ease' });
                     setTimeout(function() {
-                        if (shield && shield.parentNode) {
-                            shield.parentNode.removeChild(shield);
-                        }
-                        $('body').css('opacity', '1');
+                        if (shield && shield.parentNode) shield.parentNode.removeChild(shield);
+                        $('body').css({ 'opacity': '1', 'transition': 'opacity 0.4s ease' });
                     }, 50);
                 }
             }, 350);
         } else {
             // Remove shield immediately if English is loaded
+            clearTimeout(fouc_hard_timer);
             var shield = document.getElementById('sp-fouc-shield');
             if (shield && shield.parentNode) {
                 shield.parentNode.removeChild(shield);

@@ -7,24 +7,28 @@ jQuery(document).ready(function($) {
         var nextEpisodeTitle = '';
 
         if (isEpisode) {
-            // Check for next episode URL in navigation
+            // DooPlay pag_episodes has 3 items: [prev] [list] [next]
+            // The next episode is always the last .item
             var $nextBtn = $('.pag_episodes .item:last-child a');
             if ($nextBtn.length && !$nextBtn.hasClass('nonex')) {
                 var href = $nextBtn.attr('href');
                 if (href && href !== '#') {
                     nextEpisodeUrl = href;
-                    nextEpisodeTitle = $nextBtn.attr('title') || 'Next Episode';
+                    nextEpisodeTitle = $nextBtn.attr('title') || $nextBtn.find('span').text().trim() || 'Next Episode';
                 }
             }
         }
 
         // Intercept iframe src dynamically and inject next episode URL + cache buster
         function updatePlayerIframeSource(iframe) {
+            if (!iframe || iframe.dataset.spProcessed === 'true') return;
+
             var src = $(iframe).attr('src');
             if (!src || src.indexOf('sp_version') !== -1) return;
 
             // Only intercept JW Player page urls (handles both /jwplayer/ and /jw-player/ slugs)
             if (src.indexOf('/jwplayer/') !== -1 || src.indexOf('/jw-player/') !== -1 || src.indexOf('jwplayer.php') !== -1) {
+                iframe.dataset.spProcessed = 'true'; // Prevent infinite mutation loops on iOS WebKit
                 var separator = src.indexOf('?') !== -1 ? '&' : '?';
                 var newSrc = src;
                 if (nextEpisodeUrl) {
@@ -36,25 +40,46 @@ jQuery(document).ready(function($) {
             }
         }
 
-        // Dynamic wrap monitoring (if player loads later via Ajax tabs)
-        var observer = new MutationObserver(function(mutations) {
-            mutations.forEach(function(mutation) {
-                if (mutation.addedNodes) {
-                    $(mutation.addedNodes).each(function() {
-                        if (this.nodeName === 'IFRAME') {
-                            updatePlayerIframeSource(this);
-                        } else {
-                            $(this).find('iframe').each(function() {
-                                updatePlayerIframeSource(this);
-                            });
-                        }
-                    });
-                }
-            });
+        // Handle tab clicks directly without heavy DOM mutation observer loops
+        $(document).on('click', '#playeroptions li, .playeroptions li, .dooplay_player option', function() {
+            setTimeout(function() {
+                $('iframe').each(function() {
+                    updatePlayerIframeSource(this);
+                });
+            }, 300);
         });
 
-        var targetContainer = document.getElementById('playarea') || document.querySelector('.playarea') || document.body;
+        // Observe the DooPlay player containers for dynamically injected iframes
+        // DooPlay uses #dooplay_player_response (AJAX mode) or #dooplay_player_content (inline mode)
+        var targetContainer = document.getElementById('dooplay_player_response')
+            || document.getElementById('dooplay_player_content')
+            || document.getElementById('playcontainer')
+            || document.querySelector('.dooplay_player')
+            || document.getElementById('playarea')
+            || document.querySelector('.playarea');
+
+        function observerCallback(mutations) {
+            mutations.forEach(function(mutation) {
+                if (mutation.addedNodes && mutation.addedNodes.length > 0) {
+                    for (var i = 0; i < mutation.addedNodes.length; i++) {
+                        var node = mutation.addedNodes[i];
+                        if (node.nodeType === 1) { // ELEMENT_NODE
+                            if (node.nodeName === 'IFRAME') {
+                                updatePlayerIframeSource(node);
+                            } else if (node.getElementsByTagName) {
+                                var iframes = node.getElementsByTagName('iframe');
+                                for (var j = 0; j < iframes.length; j++) {
+                                    updatePlayerIframeSource(iframes[j]);
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
         if (targetContainer) {
+            var observer = new MutationObserver(observerCallback);
             observer.observe(targetContainer, { childList: true, subtree: true });
         }
 
@@ -63,32 +88,42 @@ jQuery(document).ready(function($) {
             updatePlayerIframeSource(this);
         });
 
+        // Fallback polling: DooPlay auto-loads first option without a click event
+        // Poll for unprocessed JW Player iframes for up to 5 seconds after page load
+        var spPollCount = 0;
+        var spPollTimer = setInterval(function() {
+            spPollCount++;
+            $('iframe').each(function() {
+                updatePlayerIframeSource(this);
+            });
+            if (spPollCount >= 10) clearInterval(spPollTimer); // stop after 5s
+        }, 500);
+
         if (isEpisode) {
-            // Autoplay triggering (Simulating user action on page load if ?autoplay=1 is present)
+            // Autoplay triggering safely
             var urlParams = new URLSearchParams(window.location.search);
             var autoPlayRequested = urlParams.get('autoplay') === '1';
 
             if (autoPlayRequested) {
-                // Exit early if autoplay count down is disabled in settings
                 if (typeof sunplex_settings !== 'undefined') {
                     if (sunplex_settings.module_autoplay_countdown === 'no' || sunplex_settings.autoplay_countdown === 'no') {
                         return;
                     }
                 }
 
-                // Click the first player option immediately as soon as it becomes available in the DOM
+                var clicksCount = 0;
                 var clickInterval = setInterval(function() {
                     var $firstOption = $('#playeroptions li:first-child, .playeroptions li:first-child');
-                    if ($firstOption.length) {
+                    if ($firstOption.length && clicksCount < 1) {
+                        clicksCount++;
                         $firstOption.click();
                         clearInterval(clickInterval);
                     }
-                }, 50);
+                }, 100);
 
-                // Timeout fallback to clear interval after 5 seconds to avoid memory leaks
                 setTimeout(function() {
                     clearInterval(clickInterval);
-                }, 5000);
+                }, 3000);
             }
         }
     }

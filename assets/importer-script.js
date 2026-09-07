@@ -173,9 +173,24 @@ jQuery(document).ready(function ($) {
             module_search_indexing: $('#module-search-indexing').is(':checked') ? 'yes' : 'no',
             module_autoplay_countdown: $('#module-autoplay-countdown').is(':checked') ? 'yes' : 'no'
         };
+
+        var preAds = [];
+        $('input[name="pre_ads[]"]').each(function() {
+            var val = $(this).val().trim();
+            if (val) preAds.push(val);
+        });
+
+        var postAds = [];
+        $('input[name="post_ads[]"]').each(function() {
+            var val = $(this).val().trim();
+            if (val) postAds.push(val);
+        });
+
         var data = {
             action: 'sunplex_save_settings',
             nonce: sunplex_ajax.nonce,
+            pre_ads: preAds,
+            post_ads: postAds,
             tmdb_key: $('#tmdb-api-key').val(),
             quality: $('#default-quality').val(),
             dup_action: $('input[name="dup_action"]:checked').val(),
@@ -189,7 +204,9 @@ jQuery(document).ready(function ($) {
             autoplay_duration_seconds: $('#autoplay-duration-seconds').val() || 10,
             player_skip_buttons: $('input[name="player_skip_buttons"]:checked').val() || 'yes',
             player_hold_speed: $('input[name="player_hold_speed"]:checked').val() || 'yes',
+            player_full_names: $('input[name="player_full_names"]:checked').val() || 'no',
             player_ads_system: $('input[name="player_ads_system"]:checked').val() || 'yes',
+            player_buffer_time: ($('#player-buffer-time').val() === 'custom' ? $('#player-buffer-time-custom').val() : $('#player-buffer-time').val()) || 60,
             search_synonyms: $('#search-synonyms').val(),
             app_play_store_url: $('#app-play-store-url').val(),
             app_app_store_url: $('#app-app-store-url').val(),
@@ -197,6 +214,14 @@ jQuery(document).ready(function ($) {
             app_ios_xtream_url: $('#app-ios-xtream-url').val(),
             app_web_url: $('#app-web-url').val(),
             app_notice_text: $('#app-notice-text').val(),
+            maxmind_license_key: $('#maxmind-license-key').val(),
+            xtream_sync_enabled: $('#xtream-sync-enabled').is(':checked') ? 'yes' : 'no',
+            xtream_api_url: $('#xtream-api-url').val(),
+            xtream_access_code: $('#xtream-access-code').val(),
+            xtream_api_key: $('#xtream-api-key').val(),
+            xtream_default_category: $('#xtream-default-category').val(),
+            xtream_default_bouquets: $('#xtream-default-bouquets').val(),
+            xtream_default_servers: $('#xtream-default-servers').val(),
             module_auto_importer: activeModules.module_auto_importer,
             module_sliders_manager: activeModules.module_sliders_manager,
             module_search_indexing: activeModules.module_search_indexing,
@@ -290,6 +315,7 @@ jQuery(document).ready(function ($) {
             var sourceUrl = item.closest('.movie-preview-card').find('.card-source-input').val().trim();
             var isFeatured = item.closest('.movie-preview-card').find('.featured-checkbox').is(':checked') ? 1 : 0;
             var isAppOnly = item.closest('.movie-preview-card').find('.app-only-checkbox').is(':checked') ? 1 : 0;
+            var isXtreamSync = item.closest('.movie-preview-card').find('.xtream-sync-checkbox').is(':checked') ? 1 : 0;
             var movieTitle = movieData && movieData.title ? movieData.title : 'Movie';
 
             current++;
@@ -306,7 +332,8 @@ jQuery(document).ready(function ($) {
                     movie: movieData,
                     source: sourceUrl,
                     featured: isFeatured,
-                    app_only: isAppOnly
+                    app_only: isAppOnly,
+                    xtream_sync: isXtreamSync
                 },
                 success: function (res) {
                     var card = item.closest('.movie-preview-card');
@@ -352,6 +379,7 @@ jQuery(document).ready(function ($) {
         var sourceUrl = btn.closest('.movie-preview-card').find('.card-source-input').val().trim();
         var isFeatured = btn.closest('.movie-preview-card').find('.featured-checkbox').is(':checked') ? 1 : 0;
         var isAppOnly = btn.closest('.movie-preview-card').find('.app-only-checkbox').is(':checked') ? 1 : 0;
+        var isXtreamSync = btn.closest('.movie-preview-card').find('.xtream-sync-checkbox').is(':checked') ? 1 : 0;
         var movieTitle = movieData && movieData.title ? movieData.title : 'Movie';
 
         btn.text('Importing...').prop('disabled', true).css('opacity', '1');
@@ -365,19 +393,30 @@ jQuery(document).ready(function ($) {
                 movie: movieData,
                 source: sourceUrl,
                 featured: isFeatured,
-                app_only: isAppOnly
+                app_only: isAppOnly,
+                xtream_sync: isXtreamSync
             },
             success: function (res) {
-                var card = btn.closest('.movie-preview-card');
-                var postUrl = res.data && res.data.post_url ? res.data.post_url : '#';
-                var editUrl = res.data && res.data.edit_url ? res.data.edit_url : '#';
-                var title = res.data && res.data.title ? res.data.title : movieTitle;
-
-                // Replace card bottom with success message + links
-                btn.replaceWith(renderImportDetails(res, movieTitle));
-                card.find('img').css('opacity', '0.5');
+                if (res && res.success) {
+                    var card = btn.closest('.movie-preview-card');
+                    btn.replaceWith(renderImportDetails(res, movieTitle));
+                    card.find('img').css('opacity', '0.5');
+                } else {
+                    var errStr = (res && res.data) ? (typeof res.data === 'string' ? res.data : JSON.stringify(res.data)) : 'Import failed';
+                    sunplexNotify('Error importing ' + movieTitle + ': ' + errStr, 'error');
+                    btn.text('Single Import').prop('disabled', false);
+                }
             },
             error: function (xhr, status, error) {
+                try {
+                    var res = JSON.parse(xhr.responseText);
+                    if (res && res.success) {
+                        var card = btn.closest('.movie-preview-card');
+                        btn.replaceWith(renderImportDetails(res, movieTitle));
+                        card.find('img').css('opacity', '0.5');
+                        return;
+                    }
+                } catch(e) {}
                 sunplexNotify('Error importing ' + movieTitle, 'error');
                 btn.text('Single Import').prop('disabled', false);
             }
@@ -442,20 +481,28 @@ jQuery(document).ready(function ($) {
         $('#series-links-input').val(generated.join('\n'));
     });
 
-    // Dynamic Dropdown visibility for Foreign sub-languages
+    // Dynamic Dropdown visibility for Foreign and South Indian sub-languages
     $('#gen-movie-lang').on('change', function () {
         if ($(this).val() === 'Foreign') {
             $('#gen-movie-foreign-wrapper').fadeIn(200);
+            $('#gen-movie-south-indian-wrapper').hide();
+        } else if ($(this).val() === 'South.Indian') {
+            $('#gen-movie-south-indian-wrapper').fadeIn(200);
+            $('#gen-movie-foreign-wrapper').hide();
         } else {
-            $('#gen-movie-foreign-wrapper').fadeOut(200);
+            $('#gen-movie-foreign-wrapper, #gen-movie-south-indian-wrapper').fadeOut(200);
         }
     });
 
     $('#gen-series-lang').on('change', function () {
         if ($(this).val() === 'Foreign') {
             $('#gen-series-foreign-wrapper').fadeIn(200);
+            $('#gen-series-south-indian-wrapper').hide();
+        } else if ($(this).val() === 'South.Indian') {
+            $('#gen-series-south-indian-wrapper').fadeIn(200);
+            $('#gen-series-foreign-wrapper').hide();
         } else {
-            $('#gen-series-foreign-wrapper').fadeOut(200);
+            $('#gen-series-foreign-wrapper, #gen-series-south-indian-wrapper').fadeOut(200);
         }
     });
 
@@ -473,9 +520,11 @@ jQuery(document).ready(function ($) {
             return;
         }
 
-        // Map Foreign Sub-language folder path if selected
+        // Map Foreign and South Indian Sub-language folder path if selected
         if (lang === 'Foreign') {
             lang = 'Foreign/' + $('#gen-movie-foreign-lang').val();
+        } else if (lang === 'South.Indian') {
+            lang = 'South.Indian/' + $('#gen-movie-south-indian-lang').val();
         }
 
         // 1. Get first uppercase letter of name
@@ -540,9 +589,11 @@ jQuery(document).ready(function ($) {
             return;
         }
 
-        // Map Foreign Sub-language folder path if selected
+        // Map Foreign and South Indian Sub-language folder path if selected
         if (lang === 'Foreign') {
             lang = 'Foreign/' + $('#gen-series-foreign-lang').val();
+        } else if (lang === 'South.Indian') {
+            lang = 'South.Indian/' + $('#gen-series-south-indian-lang').val();
         }
 
         // 1. Get first uppercase letter of series name (Always under language/first-letter/name/)
@@ -743,7 +794,7 @@ jQuery(document).ready(function ($) {
         item.addClass('selected');
 
         // Reset and hide season/episode grid on new selection
-        $('#select-season-dropdown').html('<option value="">-- Choose Season --</option>');
+        $('#select-season-dropdown').html('<option value="">⏳ Loading Seasons...</option>');
         $('#season-episodes-list-container').hide();
         $('#check-all-episodes').prop('checked', false);
 
@@ -751,24 +802,38 @@ jQuery(document).ready(function ($) {
         $('#step-2-links, #step-3-selection').addClass('active').css({ 'opacity': '1', 'pointer-events': 'auto' });
         $('#step-4-actions').removeClass('active').css({ 'opacity': '0.5', 'pointer-events': 'none' });
 
+        function renderSeasonsDropdown(seasonsList, errText) {
+            var $dropdown = $('#select-season-dropdown');
+            $dropdown.html('<option value="">-- Choose Season --</option>');
+
+            if (seasonsList && seasonsList.length > 0) {
+                $dropdown.append('<option value="all" data-count="all">-- Entire Series (All Seasons & Episodes) --</option>');
+                window.selectedSeriesSeasons = seasonsList; // Keep data globally
+
+                seasonsList.forEach(function (s) {
+                    $dropdown.append('<option value="' + s.season_number + '" data-count="' + s.episode_count + '">' + s.name + ' (' + s.episode_count + ' Episodes)</option>');
+                });
+            } else {
+                var msg = errText ? errText : 'Could not load seasons from TMDB. Please click series again.';
+                $dropdown.append('<option value="" disabled>⚠️ ' + msg + '</option>');
+                sunplexNotify('⚠️ ' + msg, 'warning');
+            }
+        }
+
         // Fetch Seasons structure from TMDB immediately
         $.post(sunplex_ajax.ajax_url, {
             action: 'sunplex_get_series_structure',
             nonce: sunplex_ajax.nonce,
             series_id: selectedSeriesId
         }, function (response) {
-            if (response.success) {
-                var seasons = response.data.seasons;
-                var $dropdown = $('#select-season-dropdown');
-                $dropdown.html('<option value="">-- Choose Season --</option>');
-                $dropdown.append('<option value="all" data-count="all">-- Entire Series (All Seasons & Episodes) --</option>');
-
-                window.selectedSeriesSeasons = seasons; // Keep data globally
-
-                seasons.forEach(function (s) {
-                    $dropdown.append('<option value="' + s.season_number + '" data-count="' + s.episode_count + '">' + s.name + ' (' + s.episode_count + ' Episodes)</option>');
-                });
+            if (response.success && response.data && response.data.seasons && response.data.seasons.length > 0) {
+                renderSeasonsDropdown(response.data.seasons, null);
+            } else {
+                var err = (response && response.data) ? response.data : 'Failed to fetch series structure';
+                renderSeasonsDropdown(null, err);
             }
+        }).fail(function () {
+            renderSeasonsDropdown(null, 'Network connection error');
         });
 
         // Fetch Local Status
@@ -856,7 +921,7 @@ jQuery(document).ready(function ($) {
                         var eStr = ep < 10 ? '0' + ep : ep;
                         var checkboxHtml = '<div class="episode-checkbox-card" style="display:flex; align-items:center; gap:8px; background:#ffffff; border:1px solid #cbd5e1; padding:10px 12px; border-radius:8px; box-shadow:0 1px 3px rgba(0,0,0,0.02); cursor:pointer;">' +
                             '<input type="checkbox" class="sync-episode-checkbox" data-season="' + sNum + '" data-episode="' + ep + '" style="border:1px solid #cbd5e1; border-radius:4px; width:16px; height:16px; margin:0; cursor:pointer;">' +
-                            '<span style="font-size:12px; font-weight:700; color:#1e293b; font-family:\'Inter\',sans-serif; user-select:none;">S' + sStr + ' E' + eStr + '</span>' +
+                            '<span style="font-size:12px; font-weight:700; color:#1e293b; font-family:inherit; user-select:none;">S' + sStr + ' E' + eStr + '</span>' +
                             '</div>';
                         $grid.append(checkboxHtml);
                     }
@@ -886,7 +951,7 @@ jQuery(document).ready(function ($) {
             var eStr = ep < 10 ? '0' + ep : ep;
             var checkboxHtml = '<div class="episode-checkbox-card" style="display:flex; align-items:center; gap:8px; background:#ffffff; border:1px solid #cbd5e1; padding:10px 12px; border-radius:8px; box-shadow:0 1px 3px rgba(0,0,0,0.02); cursor:pointer;">' +
                 '<input type="checkbox" class="sync-episode-checkbox" data-season="' + seasonNum + '" data-episode="' + ep + '" style="border:1px solid #cbd5e1; border-radius:4px; width:16px; height:16px; margin:0; cursor:pointer;">' +
-                '<span style="font-size:12px; font-weight:700; color:#1e293b; font-family:\'Inter\',sans-serif; user-select:none;">S' + sStr + ' E' + eStr + '</span>' +
+                '<span style="font-size:12px; font-weight:700; color:#1e293b; font-family:inherit; user-select:none;">S' + sStr + ' E' + eStr + '</span>' +
                 '</div>';
             $grid.append(checkboxHtml);
         }
@@ -918,7 +983,7 @@ jQuery(document).ready(function ($) {
             var eStr = eNum < 10 ? '0' + eNum : eNum;
             var label = 'S' + sStr + ' E' + eStr;
 
-            var badgeHtml = '<span style="background:#dcfce7; color:#15803d; border:1px solid #bbf7d0; font-size:11px; font-weight:700; font-family:\'Inter\',sans-serif; padding:4px 8px; border-radius:6px; display:inline-flex; align-items:center;">' + label + '</span>';
+            var badgeHtml = '<span style="background:#dcfce7; color:#15803d; border:1px solid #bbf7d0; font-size:11px; font-weight:700; font-family:inherit; padding:4px 8px; border-radius:6px; display:inline-flex; align-items:center;">' + label + '</span>';
             $previewContainer.append(badgeHtml);
         });
 
@@ -962,4 +1027,465 @@ jQuery(document).ready(function ($) {
         }
     });
 
+    // ── JW Player Local Mirror Manager ──
+    var jwFiles = [];
+    var jwOmidFiles = ['omid-session-client-v1.js', 'omweb-v1.js'];
+    var jwTargetVersion = '';
+    var jwDetectedOmid = null;
+    var jwQueue = [];
+    var jwTotalFiles = 0;
+    var jwDownloadedCount = 0;
+    var jwIsOmidPhase = false;
+
+    // Check for updates
+    $('#jw-check-update-btn').on('click', function (e) {
+        e.preventDefault();
+        var $btn = $(this);
+        $btn.html('<span class="dashicons dashicons-update spin" style="font-size:16px; width:16px; height:16px; display:inline-flex; align-items:center; justify-content:center; line-height:1; margin:0;"></span> Checking...').prop('disabled', true);
+
+        $.post(sunplex_ajax.ajax_url, {
+            action: 'sunplex_check_jw_version',
+            nonce: sunplex_ajax.nonce
+        }, function (res) {
+            if (res.success) {
+                var data = res.data;
+                jwFiles = data.files;
+                jwTargetVersion = data.latest_version;
+
+                $('#jw-latest-version-lbl').text(jwTargetVersion).css('color', '#22c55e');
+                $('#jw-target-version-input').val(jwTargetVersion);
+                
+                var $dlBtn = $('#jw-download-update-btn');
+                if (data.has_update) {
+                    $dlBtn.html('<span class="dashicons dashicons-download" style="font-size:16px; width:16px; height:16px; display:inline-flex; align-items:center; justify-content:center; line-height:1; margin:0;"></span> Download & Install Update (' + jwTargetVersion + ')');
+                    $dlBtn.css({ 'display': 'inline-flex', 'background': '#fb4c01', 'border-color': '#fb4c01' });
+                    sunplexNotify('New JW Player version ' + jwTargetVersion + ' is available!', 'success');
+                } else {
+                    $dlBtn.html('<span class="dashicons dashicons-download" style="font-size:16px; width:16px; height:16px; display:inline-flex; align-items:center; justify-content:center; line-height:1; margin:0;"></span> Reinstall Current Version (' + jwTargetVersion + ')');
+                    $dlBtn.css({ 'display': 'inline-flex', 'background': '#64748b', 'border-color': '#64748b' });
+                    sunplexNotify('You already have the latest JW Player version (' + jwTargetVersion + ').', 'info');
+                }
+            } else {
+                sunplexNotify(res.data || 'Failed to check for updates.', 'error');
+            }
+            $btn.html('<span class="dashicons dashicons-update" style="font-size:16px; width:16px; height:16px; display:inline-flex; align-items:center; justify-content:center; line-height:1; margin:0;"></span> Check for Updates').prop('disabled', false);
+        }).fail(function () {
+            sunplexNotify('Server error checking version.', 'error');
+            $btn.html('<span class="dashicons dashicons-update" style="font-size:16px; width:16px; height:16px; display:inline-flex; align-items:center; justify-content:center; line-height:1; margin:0;"></span> Check for Updates').prop('disabled', false);
+        });
+    });
+
+    // Global variable to store selected CDN base URL
+    var jwCdnBase = 'https://ssl.p.jwpcdn.com';
+
+    // Download and sync files
+    $('#jw-download-update-btn').on('click', function (e) {
+        e.preventDefault();
+        var $btn = $(this);
+        
+        var inputVersion = $('#jw-target-version-input').val().trim();
+        if (!inputVersion) {
+            sunplexNotify('Please enter a target version to download.', 'warning');
+            return;
+        }
+        
+        jwTargetVersion = inputVersion;
+        jwCdnBase = 'https://ssl.p.jwpcdn.com';
+        
+        $btn.prop('disabled', true);
+        $('#jw-check-update-btn').prop('disabled', true);
+        
+        var $progressCard = $('#jw-update-progress-card');
+        var $log = $('#jw-progress-log');
+        
+        $progressCard.fadeIn();
+        $log.html('<div style="color:#38bdf8;">[system] Starting download queue for JW Player ' + jwTargetVersion + '...</div>');
+        
+        // Reset states
+        if (jwFiles.length === 0) {
+            // Fallback default files list if update check was not run first
+            jwFiles = [
+                "bidding.js", "dai.js", "freewheel.js", "gapro.js", "googima.js",
+                "jwplayer.amp.js", "jwplayer.controls.js", "jwplayer.controls.tizen.js",
+                "jwplayer.core.controls.html5.js", "jwplayer.core.controls.js",
+                "jwplayer.core.controls.polyfills.html5.js", "jwplayer.core.controls.polyfills.js",
+                "jwplayer.core.js", "jwplayer.js", "jwplayer.stats.js", "jwpsrv.js",
+                "polyfills.intersection-observer.js", "polyfills.webvtt.js",
+                "provider.airplay.js", "provider.cast.js", "provider.hlsjs.js",
+                "provider.html5.js", "provider.shaka.js", "related.js", "vast.js",
+                "vttparser.js", "interactive.js", "keepWatching.js", "cnx.js", "ssai.js"
+            ];
+        }
+        jwQueue = jwFiles.slice();
+        jwTotalFiles = jwQueue.length;
+        jwDownloadedCount = 0;
+        jwDetectedOmid = null;
+        jwIsOmidPhase = false;
+        
+        updateJwProgress(0, 'Downloading core player files...');
+        downloadNextJwFile();
+    });
+
+    function updateJwProgress(percent, status) {
+        $('#jw-progress-bar-fill, #jw-bar-fill').css('width', percent + '%');
+        $('#jw-progress-percent-lbl').text(Math.round(percent) + '%');
+        if (status) {
+            $('#jw-progress-status-lbl').text(status);
+        }
+    }
+
+    function logJwMessage(msg, type) {
+        var color = '#94a3b8'; // Default gray
+        if (type === 'success') color = '#22c55e'; // Green
+        if (type === 'error') color = '#ef4444'; // Red
+        if (type === 'warning') color = '#eab308'; // Yellow
+        if (type === 'system') color = '#38bdf8'; // Light blue
+        
+        var $log = $('#jw-progress-log');
+        $log.append('<div style="color:' + color + ';">' + msg + '</div>');
+        
+        // Auto scroll to bottom
+        $log.scrollTop($log[0].scrollHeight);
+    }
+
+    function downloadNextJwFile() {
+        if (jwQueue.length === 0) {
+            // Check if we need to enter OMID phase
+            if (jwDetectedOmid && !jwIsOmidPhase) {
+                logJwMessage('[system] Core player files downloaded. Starting OMID (' + jwDetectedOmid + ') file queue...', 'system');
+                jwIsOmidPhase = true;
+                jwQueue = jwOmidFiles.slice();
+                jwTotalFiles += jwQueue.length;
+                updateJwProgress((jwDownloadedCount / jwTotalFiles) * 100, 'Downloading OMID files...');
+                downloadNextJwFile();
+            } else {
+                // Finalize the update
+                logJwMessage('[system] All files downloaded. Finalizing settings...', 'system');
+                updateJwProgress(99, 'Saving version settings...');
+                
+                $.post(sunplex_ajax.ajax_url, {
+                    action: 'sunplex_finalize_jw_update',
+                    nonce: sunplex_ajax.nonce,
+                    version: jwTargetVersion
+                }, function (res) {
+                    if (res.success) {
+                        updateJwProgress(100, 'Update Complete!');
+                        logJwMessage('[success] JW Player successfully mirrored locally to version ' + jwTargetVersion + '!', 'success');
+                        $('#jw-current-version-lbl').text(jwTargetVersion);
+                        sunplexNotify('JW Player successfully updated to ' + jwTargetVersion + '!', 'success');
+                        setTimeout(function() {
+                            $('#jw-audit-health-btn').trigger('click');
+                        }, 500);
+                    } else {
+                        logJwMessage('[error] Finalization failed: ' + (res.data || 'Unknown error'), 'error');
+                        sunplexNotify('Finalization failed.', 'error');
+                    }
+                    $('#jw-check-update-btn').prop('disabled', false);
+                    $('#jw-download-update-btn').prop('disabled', false);
+                }).fail(function () {
+                    logJwMessage('[error] Finalization AJAX request failed.', 'error');
+                    sunplexNotify('Finalization failed.', 'error');
+                    $('#jw-check-update-btn').prop('disabled', false);
+                    $('#jw-download-update-btn').prop('disabled', false);
+                });
+            }
+            return;
+        }
+
+        var fileName = jwQueue.shift();
+        var fileType = jwIsOmidPhase ? 'omid' : 'player';
+        
+        logJwMessage('[downloading] ' + fileName + ' ...', 'default');
+        
+        $.post(sunplex_ajax.ajax_url, {
+            action: 'sunplex_download_jw_file',
+            nonce: sunplex_ajax.nonce,
+            version: jwTargetVersion,
+            file_type: fileType,
+            file_name: fileName,
+            omid_version: jwDetectedOmid || '1.4.12',
+            cdn_base: jwCdnBase
+        }, function (res) {
+            jwDownloadedCount++;
+            var percent = (jwDownloadedCount / jwTotalFiles) * 100;
+            
+            if (res.success) {
+                var data = res.data;
+                if (data.skipped) {
+                    logJwMessage('[skipped] ' + fileName + ' - ' + data.message, 'warning');
+                } else {
+                    logJwMessage('[success] ' + fileName + ' - Downloaded & Domain Hijacked', 'success');
+                }
+                
+                if (data.detected_omid) {
+                    jwDetectedOmid = data.detected_omid;
+                    logJwMessage('[system] Parsed OMID Version from vast.js: v' + jwDetectedOmid, 'system');
+                }
+            } else {
+                logJwMessage('[error] ' + fileName + ' - ' + (res.data || 'Download failed'), 'error');
+            }
+            
+            updateJwProgress(percent);
+            
+            // Set 150ms timeout between files to keep UI smooth and prevent connection flooding
+            setTimeout(downloadNextJwFile, 150);
+        }).fail(function () {
+            jwDownloadedCount++;
+            var percent = (jwDownloadedCount / jwTotalFiles) * 100;
+            logJwMessage('[error] ' + fileName + ' - AJAX request failed', 'error');
+            updateJwProgress(percent);
+            
+            setTimeout(downloadNextJwFile, 150);
+        });
+    }
+
+    // Activate local version switching
+    $('#jw-activate-local-btn').on('click', function (e) {
+        e.preventDefault();
+        var $btn = $(this);
+        var selectedVersion = $('#jw-local-version-select').val();
+        
+        if (!selectedVersion) {
+            sunplexNotify('No local version selected.', 'warning');
+            return;
+        }
+        
+        $btn.text('Activating...').prop('disabled', true);
+        
+        $.post(sunplex_ajax.ajax_url, {
+            action: 'sunplex_finalize_jw_update',
+            nonce: sunplex_ajax.nonce,
+            version: selectedVersion
+        }, function (res) {
+            if (res.success) {
+                sunplexNotify('JW Player active version switched to ' + selectedVersion + '!', 'success');
+                setTimeout(function () {
+                    window.location.reload();
+                }, 1000);
+            } else {
+                sunplexNotify(res.data || 'Failed to activate selected version.', 'error');
+                $btn.text('Activate').prop('disabled', false);
+            }
+        }).fail(function () {
+            sunplexNotify('AJAX error activating version.', 'error');
+            $btn.text('Activate').prop('disabled', false);
+        });
+    });
+
+    // Audit files health logic
+    $('#jw-audit-health-btn').on('click', function (e) {
+        e.preventDefault();
+        var $btn = $(this);
+        var activeVersion = $('#jw-current-version-lbl').text().trim();
+        
+        if (!activeVersion || activeVersion === 'Unknown' || activeVersion === '') {
+            return;
+        }
+
+        $btn.find('.dashicons-update').css('animation', 'spin 1.2s linear infinite');
+        $btn.prop('disabled', true);
+        
+        $('#jw-health-badge').css({
+            'background': 'rgba(148, 163, 184, 0.08)',
+            'border-color': 'rgba(148, 163, 184, 0.15)'
+        });
+        $('#jw-health-badge-dot').css('background', '#94a3b8');
+        $('#jw-health-status-lbl').css('color', '#475569').text('Checking...');
+
+        $.post(sunplex_ajax.ajax_url, {
+            action: 'sunplex_audit_jw_files',
+            nonce: sunplex_ajax.nonce,
+            version: activeVersion
+        }, function (res) {
+            $btn.find('.dashicons-update').css('animation', 'none');
+            $btn.prop('disabled', false);
+            if (res.success) {
+                var data = res.data;
+                var totalFiles = data.total;
+                var present = data.present;
+                var missing = data.missing;
+                
+                if (data.status === 'Healthy') {
+                    $('#jw-health-badge').css({
+                        'background': 'rgba(34, 197, 94, 0.08)',
+                        'border-color': 'rgba(34, 197, 94, 0.15)'
+                    });
+                    $('#jw-health-badge-dot').css('background', '#22c55e');
+                    $('#jw-health-status-lbl')
+                        .css('color', '#16a34a')
+                        .text(present + '/' + totalFiles + ' Present (Healthy)');
+                } else {
+                    $('#jw-health-badge').css({
+                        'background': 'rgba(239, 68, 68, 0.08)',
+                        'border-color': 'rgba(239, 68, 68, 0.15)'
+                    });
+                    $('#jw-health-badge-dot').css('background', '#ef4444');
+                    $('#jw-health-status-lbl')
+                        .css('color', '#dc2626')
+                        .text(present + '/' + totalFiles + ' (Corrupt)');
+                    sunplexNotify('Warning: Mirror folder has missing files! Please sync again.', 'error');
+                }
+            } else {
+                $('#jw-health-badge').css({
+                    'background': 'rgba(239, 68, 68, 0.08)',
+                    'border-color': 'rgba(239, 68, 68, 0.15)'
+                });
+                $('#jw-health-badge-dot').css('background', '#ef4444');
+                $('#jw-health-status-lbl').css('color', '#dc2626').text('Audit failed');
+            }
+        }).fail(function () {
+            $btn.find('.dashicons-update').css('animation', 'none');
+            $btn.prop('disabled', false);
+            $('#jw-health-badge').css({
+                'background': 'rgba(239, 68, 68, 0.08)',
+                'border-color': 'rgba(239, 68, 68, 0.15)'
+            });
+            $('#jw-health-badge-dot').css('background', '#ef4444');
+            $('#jw-health-status-lbl').css('color', '#dc2626').text('Audit failed');
+        });
+    });
+
+    // Auto-audit on load
+    var initialVersion = $('#jw-current-version-lbl').text().trim();
+    if (initialVersion && initialVersion !== 'Unknown' && initialVersion !== '') {
+        setTimeout(function() {
+            $('#jw-audit-health-btn').trigger('click');
+        }, 100);
+    }
+
+    /* ── Feature 6: Duplicate Preview Before Import ── */
+    var spDupPendingCallback = null;
+
+    // Inject duplicate modal into page (once)
+    if (!$('#sp-dup-modal').length) {
+        $('body').append(
+            '<div id="sp-dup-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.7);z-index:99999;align-items:center;justify-content:center;">' +
+            '<div style="background:#fff;border-radius:16px;padding:28px;max-width:440px;width:90%;box-shadow:0 20px 40px rgba(0,0,0,0.2);">' +
+            '<h3 style="margin:0 0 12px;font-size:17px;color:#0f172a;font-family:inherit;font-weight:700;">⚠️ Duplicate Found</h3>' +
+            '<p id="sp-dup-msg" style="font-size:13px;color:#334155;margin:0 0 18px;"></p>' +
+            '<div style="display:flex;gap:10px;flex-wrap:wrap;">' +
+            '<a id="sp-dup-edit-link" href="#" target="_blank" class="button" style="border-radius:8px;font-size:12px;font-weight:600;background:#f1f5f9;border-color:#cbd5e1;color:#0f172a;">Edit Existing</a>' +
+            '<button id="sp-dup-update-btn" class="button button-primary" style="border-radius:8px;font-size:12px;font-weight:600;background:#fb4c01;border-color:#fb4c01;color:#fff;">Update Existing</button>' +
+            '<button id="sp-dup-skip-btn" class="button" style="border-radius:8px;font-size:12px;font-weight:600;">Skip</button>' +
+            '<button id="sp-dup-cancel-btn" class="button" style="border-radius:8px;font-size:12px;font-weight:600;color:#ef4444;border-color:#fca5a5;">Cancel</button>' +
+            '</div></div></div>'
+        );
+    }
+
+    function spCheckDuplicate(tmdbId, postType, onNoDuplicate, onUpdate) {
+        $.post(sunplex_ajax.ajax_url, {
+            action: 'sunplex_check_duplicate',
+            nonce: sunplex_ajax.nonce,
+            tmdb_id: tmdbId,
+            post_type: postType || 'movies'
+        }, function(res) {
+            if (res.success && res.data.duplicate) {
+                var d = res.data;
+                $('#sp-dup-msg').html(
+                    '<strong>' + d.title + '</strong> already exists in your library.' +
+                    '<br><span style="color:#64748b;font-size:12px;">Post ID: ' + d.post_id + ' &bull; Status: ' + d.status + '</span>'
+                );
+                $('#sp-dup-edit-link').attr('href', d.edit_url);
+                $('#sp-dup-modal').css('display','flex');
+
+                spDupPendingCallback = { noDup: onNoDuplicate, update: onUpdate };
+
+                $('#sp-dup-update-btn').off('click').on('click', function() {
+                    $('#sp-dup-modal').hide();
+                    if (spDupPendingCallback && spDupPendingCallback.update) spDupPendingCallback.update(d);
+                    spDupPendingCallback = null;
+                });
+                $('#sp-dup-skip-btn, #sp-dup-cancel-btn').off('click').on('click', function() {
+                    $('#sp-dup-modal').hide();
+                    spDupPendingCallback = null;
+                });
+            } else {
+                if (onNoDuplicate) onNoDuplicate();
+            }
+        }).fail(function() {
+            if (onNoDuplicate) onNoDuplicate();
+        });
+    }
+
+    // Wrap the single-import button to check duplicates first
+    $(document).on('click', '.single-import-btn', function() {
+        var btn = $(this);
+        if (btn.data('dup-checked')) { btn.data('dup-checked', false); return; }
+
+        var movieData = btn.data('info');
+        var tmdbId = movieData && movieData.id ? movieData.id : 0;
+        if (!tmdbId) return;
+
+        spCheckDuplicate(tmdbId, 'movies', function() {
+            // No duplicate — proceed
+            btn.data('dup-checked', true).trigger('click');
+        }, function() {
+            // User chose "Update Existing" — proceed anyway (backend handles dup_action=update)
+            btn.data('dup-checked', true).trigger('click');
+        });
+    });
+
+    /* ── Feature 4: Retry Failed Imports ── */
+    var spFailedImports = [];
+
+    // Collect failures from bulk import
+    $(document).on('sp:import-failed', function(e, data) {
+        spFailedImports.push(data);
+        var $retryBtn = $('#sp-retry-failed-btn');
+        if (!$retryBtn.length) {
+            $('#progress-actions').append(
+                '<button id="sp-retry-failed-btn" class="button" style="border-radius:8px;font-size:12px;font-weight:600;color:#f59e0b;border-color:#fde68a;margin-top:8px;">Retry Failed (<span id="sp-retry-count">' + spFailedImports.length + '</span>)</button>'
+            );
+        } else {
+            $('#sp-retry-count').text(spFailedImports.length);
+        }
+    });
+
+    $(document).on('click', '#sp-retry-failed-btn', function() {
+        if (!spFailedImports.length) return;
+        var queue = spFailedImports.slice();
+        spFailedImports = [];
+        $('#sp-retry-failed-btn').remove();
+
+        var total = queue.length;
+        var current = 0;
+        $('#progress-results').html('').hide();
+        $('#progress-actions').hide();
+        $('#sunplex-progress-modal').show();
+
+        function retryNext() {
+            if (current >= total) {
+                $('#progress-status').text('Retry Complete!');
+                $('#progress-bar').css('background', '#fb4c01');
+                $('#progress-actions').fadeIn();
+                return;
+            }
+            var item = queue[current];
+            current++;
+            var percent = (current / total) * 100;
+            $('#progress-bar').css('width', percent + '%');
+            $('#progress-status').html('Retrying: <b>' + (item.title || 'Item') + '</b> (' + current + '/' + total + ')');
+
+            $.ajax({
+                url: sunplex_ajax.ajax_url,
+                type: 'POST',
+                data: item.payload,
+                success: function(res) {
+                    if (res && res.success) {
+                        $('#progress-results').show().append('<div style="font-size:12px;padding:5px;border-bottom:1px solid #f1f5f9;">✅ ' + (item.title || 'Item') + ' — <a href="' + res.data.post_url + '" target="_blank">View</a></div>');
+                    } else {
+                        $('#progress-results').show().append('<div style="font-size:12px;color:#ef4444;padding:5px;">❌ ' + (item.title || 'Item') + ' — still failed</div>');
+                    }
+                    setTimeout(retryNext, 1500);
+                },
+                error: function() {
+                    $('#progress-results').show().append('<div style="font-size:12px;color:#ef4444;padding:5px;">❌ ' + (item.title || 'Item') + ' — network error</div>');
+                    setTimeout(retryNext, 1500);
+                }
+            });
+        }
+        retryNext();
+    });
+
 });
+// end importer-script

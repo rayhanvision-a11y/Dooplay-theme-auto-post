@@ -53,63 +53,23 @@ function sp_cache_delete($key) {
     delete_transient($key);
 }
 
-// Automatic One-Time Cache Flush to clean up legacy/broken transients on the live server
+// One-time flush of legacy SunPlex transients only (does NOT flush the entire object cache)
 add_action('init', function() {
-    if (!get_transient('sp_cache_flushed_v44')) {
+    if (!get_transient('sp_cache_flushed_v45')) {
         global $wpdb;
+        // Delete only our own transients — never call wp_cache_flush() which wipes Redis/Memcached for the whole site
         $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_sp_%' OR option_name LIKE '_transient_timeout_sp_%'");
-        if (function_exists('wp_cache_flush')) {
-            wp_cache_flush();
+        // wp_cache_delete_group() requires WP 6.1+; use individual deletes for compatibility
+        foreach ( array('sp_tr_v20_day','sp_tr_v20_week','sp_up_v26_movie','sp_up_v26_tv') as $_ck ) {
+            wp_cache_delete( $_ck, 'sp_sliders' );
         }
-        set_transient('sp_cache_flushed_v44', 'yes', YEAR_IN_SECONDS);
+        set_transient('sp_cache_flushed_v45', 'yes', YEAR_IN_SECONDS);
     }
 });
 
-/**
- * Returns premium bilingual language switcher HTML.
- */
 function sp_sliders_get_language_switcher_html() {
-    ob_start();
-    ?>
-    <div class="sp-lang-switcher-wrap" data-lang-switcher>
-        <button class="sp-lang-btn sp-lang-en active" data-lang="en" aria-label="Translate to English">EN</button>
-        <button class="sp-lang-btn sp-lang-bn" data-lang="bn" aria-label="Translate to Bangla">বাংলা</button>
-    </div>
-    <?php
-    return ob_get_clean();
+    return '';
 }
-
-/**
- * Registers Google Translate API and custom configurations in the website footer.
- */
-add_action('wp_footer', function() {
-    $show_switcher = get_option('sunplex_show_language_switcher', 'yes');
-    if ($show_switcher !== 'yes') {
-        return;
-    }
-    ?>
-    <div id="google_translate_element" style="position:absolute !important; top:-9999px !important; left:-9999px !important; width:0px !important; height:0px !important; overflow:hidden !important; visibility:hidden !important; opacity:0 !important; z-index:-9999 !important;"></div>
-    
-    <!-- Global Floating Sticky Language Switcher (Bottom Right) -->
-    <div class="sp-floating-switcher-wrap notranslate">
-        <span class="sp-float-globe"><i class="fas fa-globe"></i></span>
-        <button class="sp-float-btn sp-float-btn-en active" data-lang="en" aria-label="Translate to English">EN</button>
-        <button class="sp-float-btn sp-float-btn-bn" data-lang="bn" aria-label="Translate to Bangla">বাংলা</button>
-    </div>
-
-    <script type="text/javascript">
-    function googleTranslateElementInit() {
-        new google.translate.TranslateElement({
-            pageLanguage: 'en',
-            includedLanguages: 'en,bn',
-            layout: google.translate.TranslateElement.InlineLayout.SIMPLE,
-            autoDisplay: false
-        }, 'google_translate_element');
-    }
-    </script>
-    <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
-    <?php
-});
 
 /**
  * Track recently viewed movies/tvshows in client-side localStorage.
@@ -151,35 +111,86 @@ add_filter('admin_body_class', function($classes) {
  * preventing the English text from flashing before translation completes.
  */
 add_action('wp_head', function() {
-    ?>
-    <script type="text/javascript">
-    (function() {
-        try {
-            if (localStorage.getItem('sp_selected_lang') === 'bn') {
-                var css = 'body { opacity: 0 !important; }';
-                var head = document.head || document.getElementsByTagName('head')[0];
-                var style = document.createElement('style');
-                style.setAttribute('id', 'sp-fouc-shield');
-                style.type = 'text/css';
-                if (style.styleSheet){
-                    style.styleSheet.cssText = css;
-                } else {
-                    style.appendChild(document.createTextNode(css));
-                }
-                head.appendChild(style);
-            }
-        } catch(e) {}
-    })();
-    </script>
-    <?php
+    if (get_option('sunplex_show_language_switcher', 'no') !== 'yes') {
+        return;
+    }
 }, 1);
 
 /* ── Core Functions ── */
 function sp_sliders_get_tmdb_key() {
-    $key = get_option('sunplex_tmdb_key');
-    if (!$key) $key = 'f2be0b37e6284c9c4a8291e5fb3d0ea0'; // Default fallback
-    return $key;
+    $key = (string) get_option('sunplex_tmdb_key', '');
+    if (empty($key)) {
+        $key = (string) get_option('sunplex_tmdb_api_key', '');
+    }
+    if (empty($key)) {
+        $key = (string) get_option('db_api_key', '');
+    }
+    if (empty($key)) {
+        $key = (string) get_option('dt_api_key', '');
+    }
+    return (string) $key;
 }
+
+/**
+ * Robust HTTP GET helper for TMDB API to bypass cURL SSL 35 / IPv6 / TLS handshake drops
+ */
+function sunplex_remote_get_tmdb( $url, $args = array() ) {
+    $defaults = array(
+        'timeout'   => 15,
+        'sslverify' => false,
+        'headers'   => array(
+            'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'Accept'     => 'application/json'
+        )
+    );
+    $parsed_args = wp_parse_args( $args, $defaults );
+
+    $tmdb_curl_fix = function( $handle ) {
+        if ( defined( 'CURLOPT_IPRESOLVE' ) && defined( 'CURL_IPRESOLVE_V4' ) ) {
+            curl_setopt( $handle, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4 );
+        }
+        if ( defined( 'CURLOPT_SSL_VERIFYPEER' ) ) {
+            curl_setopt( $handle, CURLOPT_SSL_VERIFYPEER, false );
+        }
+        if ( defined( 'CURLOPT_SSL_VERIFYHOST' ) ) {
+            curl_setopt( $handle, CURLOPT_SSL_VERIFYHOST, 0 );
+        }
+    };
+
+    add_action( 'http_api_curl', $tmdb_curl_fix );
+    $response = wp_remote_get( $url, $parsed_args );
+    remove_action( 'http_api_curl', $tmdb_curl_fix );
+
+    if ( is_wp_error( $response ) ) {
+        // Fallback retry using file_get_contents stream context if cURL SSL handshake drops
+        $context = stream_context_create(array(
+            'ssl' => array(
+                'verify_peer'      => false,
+                'verify_peer_name' => false,
+            ),
+            'http' => array(
+                'timeout' => 15,
+                'header'  => "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)\r\nAccept: application/json\r\n"
+            )
+        ));
+        $body = @file_get_contents($url, false, $context);
+        if ($body !== false && !empty($body)) {
+            return array(
+                'response' => array('code' => 200),
+                'body'     => $body
+            );
+        }
+    }
+
+    return $response;
+}
+
+// Show admin notice if TMDB API key is not configured
+add_action('admin_notices', function() {
+    if ( ! current_user_can('manage_options') ) return;
+    if ( get_option('sunplex_tmdb_key') ) return;
+    echo '<div class="notice notice-warning is-dismissible"><p><strong>SunPlex Studio:</strong> Your TMDB API key is not set. The Auto Importer will not work. <a href="' . esc_url(admin_url('admin.php?page=sunplex-studio')) . '">Configure it here</a>.</p></div>';
+});
 
 function sp_get_raw_site_url() {
     global $wpdb;
@@ -217,12 +228,13 @@ function sp_get_fresh_poster_url($post_id, $stored_url = '') {
         return $stored_url;
     }
 
-    $poster = get_the_post_thumbnail_url($post_id, 'dt_poster');
+    $is_episode = (get_post_type($post_id) === 'episodes');
+    $poster = get_the_post_thumbnail_url($post_id, $is_episode ? 'dt_episode_a' : 'dt_poster');
     if (!$poster) {
         $poster = get_the_post_thumbnail_url($post_id, 'full');
     }
     if (!$poster) {
-        $poster = get_post_meta($post_id, 'dt_poster', true);
+        $poster = get_post_meta($post_id, $is_episode ? 'dt_backdrop' : 'dt_poster', true);
     }
 
     $poster_url = sp_get_image_url($poster);
@@ -405,9 +417,7 @@ add_action('wp_enqueue_scripts', function() {
 }, 999);
 
 add_action('wp_enqueue_scripts', function() {
-    if (get_option('sunplex_module_sliders_manager', 'yes') === 'no') {
-        return;
-    }
+    // Always enqueue styling and script assets to ensure global components (like translation switcher & general layout overrides) remain active and do not break the design.
     $css_ver = file_exists(SP_SLIDERS_PATH . 'assets/style.css') ? filemtime(SP_SLIDERS_PATH . 'assets/style.css') : SP_SLIDERS_VERSION;
     $js_ver = file_exists(SP_SLIDERS_PATH . 'assets/script.js') ? filemtime(SP_SLIDERS_PATH . 'assets/script.js') : SP_SLIDERS_VERSION;
 
@@ -423,6 +433,15 @@ add_action('wp_enqueue_scripts', function() {
         'lazyLoad' => get_option('sunplex_offscreen_lazy_load', 'yes'),
         'cache_ver' => (int) get_option('sp_search_cache_version', 1)
     ]);
+});
+
+add_action('wp_head', function() {
+    echo '    <link rel="preconnect" href="https://www.youtube.com" crossorigin>' . "\n";
+    echo '    <link rel="preconnect" href="https://s.ytimg.com" crossorigin>' . "\n";
+    echo '    <link rel="preconnect" href="https://i.ytimg.com" crossorigin>' . "\n";
+    echo '    <link rel="dns-prefetch" href="https://www.youtube.com">' . "\n";
+    echo '    <link rel="dns-prefetch" href="https://s.ytimg.com">' . "\n";
+    echo '    <link rel="dns-prefetch" href="https://i.ytimg.com">' . "\n";
 });
 
 // Prevent SpCore / Dooplay theme's default livesearch script from loading and conflicting with our premium search
@@ -458,6 +477,45 @@ add_action('wp_enqueue_scripts', function() {
 
 
 /* ── Data Fetching ── */
+function sp_clean_youtube_id($raw) {
+    if (empty($raw)) return '';
+    $raw = trim((string)$raw, " \t\n\r\0\x0B[]");
+    if (empty($raw)) return '';
+    if (preg_match('%(?:youtube(?:-nocookie)?\.com/(?:[^/]+/.+/|(?:v|e(?:mbed)?)/|.*[?&]v=)|youtu\.be/)([^"&?/ ]{11})%i', $raw, $match)) {
+        return $match[1];
+    }
+    if (preg_match('/^([a-zA-Z0-9_-]{11})$/', $raw, $match)) {
+        return $match[1];
+    }
+    return preg_replace('/[^a-zA-Z0-9_-]/', '', $raw);
+}
+
+function sp_sliders_get_trailer_key($id, $type) {
+    $cache_key = 'sp_tr_key_' . $id;
+    $cached = sp_cache_get($cache_key);
+    if ($cached !== false) return $cached;
+
+    $api = sp_sliders_get_tmdb_key();
+    $ep = ($type === 'movie' || $type === 'movies') ? "movie/{$id}" : "tv/{$id}";
+    $res = wp_remote_get("https://api.themoviedb.org/3/{$ep}/videos?api_key={$api}&language=en-US", [
+        'timeout' => 10,
+        'sslverify' => true
+    ]);
+    $key = '';
+    if (!is_wp_error($res)) {
+        $vid = json_decode(wp_remote_retrieve_body($res), true);
+        foreach ($vid['results'] ?? [] as $v) {
+            if (($v['site'] ?? '') === 'YouTube' && in_array($v['type'] ?? '', ['Trailer', 'Teaser'], true)) {
+                $key = sp_clean_youtube_id($v['key'] ?? '');
+                break;
+            }
+        }
+    }
+    // Cache the trailer key for 30 days
+    sp_cache_set($cache_key, $key, DAY_IN_SECONDS * 30);
+    return $key;
+}
+
 function sp_sliders_get_upcoming($type = 'movie') {
     $cache_key = 'sp_up_v26_' . $type;
     $cached = sp_cache_get($cache_key);
@@ -471,8 +529,8 @@ function sp_sliders_get_upcoming($type = 'movie') {
         : "https://api.themoviedb.org/3/discover/tv?api_key={$api}&first_air_date.gte={$today}&first_air_date.lte={$future}&sort_by=popularity.desc";
 
     $res = wp_remote_get($url, [
-        'timeout' => 3,
-        'sslverify' => false
+        'timeout' => 10,
+        'sslverify' => true
     ]);
     if (is_wp_error($res)) {
         sp_cache_set($cache_key, [], 300); // Cache empty for 5 minutes to prevent hammering
@@ -480,14 +538,17 @@ function sp_sliders_get_upcoming($type = 'movie') {
     }
     $body = wp_remote_retrieve_body($res);
     $items = json_decode($body, true)['results'] ?? [];
-    foreach ($items as &$i) $i['media_type'] = $type;
+    foreach ($items as &$i) {
+        $i['media_type'] = $type;
+        $i['trailer_key'] = sp_sliders_get_trailer_key($i['id'], $type);
+    }
 
     sp_cache_set($cache_key, $items, DAY_IN_SECONDS);
     return $items;
 }
 
-function sp_sliders_get_trending($window = 'day') {
-    $cache_key = 'sp_tr_v26_' . $window;
+function sp_sliders_get_trending($window = 'day', $limit = 20) {
+    $cache_key = 'sp_tr_v25_' . $window;
     $cached = sp_cache_get($cache_key);
     if ($cached !== false) return $cached;
 
@@ -496,105 +557,142 @@ function sp_sliders_get_trending($window = 'day') {
     $seen = [];
     global $wpdb;
 
-    // 1. Fetch trending items from TMDB API first
+    // 1. Fetch trending items directly from TMDB API (pages 1 to 2 = 40 items max for speed)
     $api_results = [];
-    $failed = false;
     for ($p = 1; $p <= 2; $p++) {
         $res = wp_remote_get("https://api.themoviedb.org/3/trending/all/{$window}?api_key={$api}&page={$p}", [
             'timeout' => 3,
-            'sslverify' => false
+            'sslverify' => true
         ]);
-        if (is_wp_error($res)) {
-            $failed = true;
-            continue;
-        }
+        if (is_wp_error($res)) continue;
         $body = json_decode(wp_remote_retrieve_body($res), true);
         if (!empty($body['results'])) {
             $api_results = array_merge($api_results, $body['results']);
         }
     }
 
-    // If no results, cache empty and return
-    if (empty($api_results)) {
-        $ttl = $failed ? 300 : HOUR_IN_SECONDS;
-        sp_cache_set($cache_key, [], $ttl);
-        return [];
-    }
-
-    // 2. Extract unique TMDB IDs from API results
-    $tmdb_ids = [];
-    foreach ($api_results as $i) {
-        if (isset($i['id']) && ($i['media_type'] ?? '') !== 'person') {
-            $tmdb_ids[] = sanitize_text_field($i['id']);
+    if (!empty($api_results)) {
+        // 2. Extract unique TMDB IDs from API results
+        $tmdb_ids = [];
+        foreach ($api_results as $i) {
+            if (isset($i['id']) && ($i['media_type'] ?? '') !== 'person') {
+                $tmdb_ids[] = sanitize_text_field($i['id']);
+            }
         }
-    }
-    $tmdb_ids = array_unique($tmdb_ids);
+        $tmdb_ids = array_unique($tmdb_ids);
 
-    $movie_map = [];
-    $tv_map = [];
+        $movie_map = [];
+        $tv_map = [];
 
-    if (!empty($tmdb_ids)) {
-        // Build placeholders for the SQL IN clause
-        $placeholders = implode(',', array_fill(0, count($tmdb_ids), '%s'));
+        if (!empty($tmdb_ids)) {
+            $placeholders = implode(',', array_fill(0, count($tmdb_ids), '%s'));
 
-        // Query only the matching movies
-        $movie_query = $wpdb->prepare(
-            "SELECT post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = 'idtmdb' AND meta_value IN ($placeholders)",
-            ...$tmdb_ids
-        );
-        $movie_results = $wpdb->get_results($movie_query);
-        foreach ($movie_results as $row) {
-            if (!empty($row->meta_value)) {
-                $movie_map[trim($row->meta_value)] = intval($row->post_id);
+            // Query matching movies in local WP DB (EXCLUSIVELY post_type = 'movies' AND post_status = 'publish')
+            $movie_query = $wpdb->prepare(
+                "SELECT pm.post_id, pm.meta_value 
+                 FROM {$wpdb->postmeta} pm 
+                 INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id 
+                 WHERE pm.meta_key = 'idtmdb' AND pm.meta_value IN ($placeholders) 
+                 AND p.post_type = 'movies' AND p.post_status = 'publish'",
+                ...$tmdb_ids
+            );
+            $movie_results = $wpdb->get_results($movie_query);
+            foreach ($movie_results as $row) {
+                if (!empty($row->meta_value)) {
+                    $movie_map[trim($row->meta_value)] = intval($row->post_id);
+                }
+            }
+
+            // Query matching TV shows in local WP DB (EXCLUSIVELY post_type = 'tvshows' AND post_status = 'publish')
+            $tv_query = $wpdb->prepare(
+                "SELECT pm.post_id, pm.meta_value 
+                 FROM {$wpdb->postmeta} pm 
+                 INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id 
+                 WHERE pm.meta_key = 'ids' AND pm.meta_value IN ($placeholders) 
+                 AND p.post_type = 'tvshows' AND p.post_status = 'publish'",
+                ...$tmdb_ids
+            );
+            $tv_results = $wpdb->get_results($tv_query);
+            foreach ($tv_results as $row) {
+                if (!empty($row->meta_value)) {
+                    $tv_map[trim($row->meta_value)] = intval($row->post_id);
+                }
             }
         }
 
-        // Query only the matching TV shows
-        $tv_query = $wpdb->prepare(
-            "SELECT post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = 'ids' AND meta_value IN ($placeholders)",
-            ...$tmdb_ids
-        );
-        $tv_results = $wpdb->get_results($tv_query);
-        foreach ($tv_results as $row) {
-            if (!empty($row->meta_value)) {
-                $tv_map[trim($row->meta_value)] = intval($row->post_id);
+        // 3. Process API results IN EXACT TMDB SERIAL ORDER, ONLY including posts published on SunPlex
+        foreach ($api_results as $i) {
+            if (($i['media_type'] ?? '') === 'person' || in_array($i['id'], $seen, true)) continue;
+
+            $tid = trim((string)$i['id']);
+            $is_movie = (($i['media_type'] ?? '') === 'movie');
+            $wp_post_id = 0;
+            $pt = $is_movie ? 'movies' : 'tvshows';
+
+            if ($is_movie) {
+                if (isset($movie_map[$tid])) $wp_post_id = $movie_map[$tid];
+            } else {
+                if (isset($tv_map[$tid])) $wp_post_id = $tv_map[$tid];
             }
-        }
-    }
 
-    // 3. Process the API results using our targeted mappings
-    foreach ($api_results as $i) {
-        if (($i['media_type'] ?? '') === 'person' || in_array($i['id'], $seen, true)) continue;
-
-        $tid = trim((string)$i['id']);
-        $is_movie = ($i['media_type'] === 'movie');
-        $wp_post_id = 0;
-        $pt = 'movies';
-
-        if ($is_movie) {
-            if (isset($movie_map[$tid])) {
-                $wp_post_id = $movie_map[$tid];
-                $pt = 'movies';
+            // Strictly require that the item is posted on SunPlex WordPress
+            if (!$wp_post_id) {
+                continue;
             }
-        } else {
-            if (isset($tv_map[$tid])) {
-                $wp_post_id = $tv_map[$tid];
-                $pt = 'tvshows';
-            }
-        }
 
-        if ($wp_post_id) {
             $seen[] = $i['id'];
             $i['wp_post_id'] = $wp_post_id;
             $i['wp_type'] = $pt;
+
+            // Get local trailer key if post exists, or fetch/cache from TMDB
+            $local_trailer = get_post_meta($wp_post_id, 'youtube_id', true) ?: get_post_meta($wp_post_id, 'id_video_youtube', true);
+            $local_trailer = sp_clean_youtube_id($local_trailer);
+            if (empty($local_trailer)) {
+                $local_trailer = sp_sliders_get_trailer_key($i['id'], $i['media_type'] ?? ($is_movie ? 'movie' : 'tv'));
+                if ($local_trailer) {
+                    update_post_meta($wp_post_id, 'youtube_id', $local_trailer);
+                }
+            }
+            $i['trailer_key'] = $local_trailer;
+
             $items[] = $i;
+            if (count($items) >= $limit) break;
         }
-        if (count($items) >= 20) break;
     }
 
-    // If failed, cache for only 5 minutes to retry soon, otherwise cache for 1 hour
-    $ttl = $failed ? 300 : HOUR_IN_SECONDS;
-    sp_cache_set($cache_key, $items, $ttl);
+    // If fewer than $limit posts matched TMDB Trending, backfill with local published posts ordered by date DESC
+    if (count($items) < $limit) {
+        $exclude_ids = array_filter(array_column($items, 'wp_post_id'));
+        $needed = $limit - count($items);
+        $local_posts = get_posts([
+            'post_type'      => ['movies', 'tvshows'],
+            'posts_per_page' => $needed,
+            'post__not_in'   => $exclude_ids,
+            'orderby'        => 'date',
+            'order'          => 'DESC',
+            'post_status'    => 'publish'
+        ]);
+
+        foreach ($local_posts as $p) {
+            $pid = $p->ID;
+            $pt = $p->post_type;
+            $tmdb_id = get_post_meta($pid, ($pt === 'movies' ? 'idtmdb' : 'ids'), true);
+            $local_trailer = sp_clean_youtube_id(get_post_meta($pid, 'youtube_id', true) ?: get_post_meta($pid, 'id_video_youtube', true));
+
+            $items[] = [
+                'id'           => $tmdb_id ?: $pid,
+                'wp_post_id'   => $pid,
+                'wp_type'      => $pt,
+                'media_type'   => ($pt === 'tvshows' ? 'tv' : 'movie'),
+                'title'        => get_the_title($pid),
+                'trailer_key'  => $local_trailer,
+                'poster_path'  => get_post_meta($pid, 'dt_poster', true)
+            ];
+        }
+    }
+
+    // Cache items for 1 hour
+    sp_cache_set($cache_key, $items, HOUR_IN_SECONDS);
     return $items;
 }
 
@@ -668,8 +766,12 @@ function sp_sliders_render_items($items, $badge_text = 'Trending', $show_rank = 
         }
         if($genres) $genres = strtoupper(str_replace('&amp;', '&', html_entity_decode($genres, ENT_QUOTES, 'UTF-8')));
         
-        $local_trailer = $wp_id ? (get_post_meta($wp_id, 'youtube_id', true) ?: get_post_meta($wp_id, 'id_video_youtube', true)) : '';
-        if($local_trailer) $local_trailer = preg_replace('/\[|\]/', '', $local_trailer);
+        $local_trailer = $item['trailer_key'] ?? ($wp_id ? (get_post_meta($wp_id, 'youtube_id', true) ?: get_post_meta($wp_id, 'id_video_youtube', true)) : '');
+        if ($local_trailer) {
+            $local_trailer = preg_replace('/\[|\]/', '', $local_trailer);
+        } else {
+            $local_trailer = sp_sliders_get_trailer_key($item['id'], $mtype);
+        }
 
         $quality = '';
         if ($wp_id) {
@@ -692,8 +794,9 @@ function sp_sliders_render_items($items, $badge_text = 'Trending', $show_rank = 
         if ($wp_id) {
             $is_app_only = (get_post_meta($wp_id, '_sunplex_app_only', true) === '1' || has_term('App Only', 'post_tag', $wp_id));
         }
+        $card_id = $wp_id ? 'wp_' . $wp_id : (isset($item['id']) && $item['id'] ? 'tmdb_' . $item['id'] : 'card_' . md5($poster . $link));
         ?>
-        <div class="tr-item" data-id="<?php echo esc_attr($item['id'] ?? ''); ?>" data-type="<?php echo esc_attr($mtype); ?>" data-trailer="<?php echo esc_attr($local_trailer); ?>">
+        <div class="tr-item" data-id="<?php echo esc_attr($card_id); ?>" data-type="<?php echo esc_attr($mtype); ?>" data-trailer="<?php echo esc_attr($local_trailer); ?>">
             <?php if ($show_rank): ?><div class="tr-rank"><?php echo esc_html($rank); ?></div><?php endif; ?>
             <div class="tr-poster-wrap">
                 <?php if($wp_id):?><a href="<?php echo esc_url($link); ?>" class="tr-full-link" draggable="false"></a><?php endif; ?>
@@ -744,8 +847,8 @@ function sp_ajax_get_trailer() {
     $api = sp_sliders_get_tmdb_key(); 
     $ep = ($type==='movie' || $type==='movies') ? "movie/{$id}" : "tv/{$id}";
     $res = wp_remote_get("https://api.themoviedb.org/3/{$ep}/videos?api_key={$api}&language=en-US", [
-        'timeout' => 3,
-        'sslverify' => false
+        'timeout' => 10,
+        'sslverify' => true
     ]);
     $key = '';
     if (!is_wp_error($res)) {
@@ -802,13 +905,14 @@ function sp_ajax_slider_tab() {
         wp_send_json_success($cached_html);
     }
     
-    $items = ($mode === 'upcoming') ? sp_sliders_get_upcoming($val) : sp_sliders_get_trending($val);
+    $items = ($mode === 'upcoming') ? sp_sliders_get_upcoming($val) : sp_sliders_get_trending($val, 20);
     ob_start(); 
     sp_sliders_render_items($items, $badge, $rank, $qual, ($mode === 'upcoming'));
     $html = ob_get_clean();
     
-    // Save to server cache for 4 hours
-    sp_cache_set($cache_key, $html, HOUR_IN_SECONDS * 4);
+    // Save to server cache for 4 hours if we have items, otherwise only cache for 5 minutes (300 seconds) to allow recovery / updates
+    $ttl = !empty($items) ? (HOUR_IN_SECONDS * 4) : 300;
+    sp_cache_set($cache_key, $html, $ttl);
     
     wp_send_json_success($html);
 }
@@ -824,13 +928,13 @@ function sunplex_prewarm_slider_caches() {
     
     // 1. Clear old cached tab HTML keys (object cache + transients)
     $modes = ['trending', 'upcoming'];
-    $vals = ['day', 'week'];
+    $vals = ['day', 'week', 'movie', 'tv'];
     $bools = [true, false];
     foreach ($modes as $mode) {
         foreach ($vals as $val) {
             foreach ($bools as $rank) {
                 foreach ($bools as $qual) {
-                    $badge_options = ($mode === 'upcoming') ? ['New releases'] : ['Trending'];
+                    $badge_options = ($mode === 'upcoming') ? ['Upcoming', 'New releases'] : ['Trending'];
                     foreach ($badge_options as $badge) {
                         $cache_key = 'sp_tab_html_' . md5($mode . '_' . $val . '_' . ($rank ? '1' : '0') . '_' . ($qual ? '1' : '0') . '_' . $badge);
                         sp_cache_delete($cache_key);
@@ -849,8 +953,8 @@ function sunplex_prewarm_slider_caches() {
     $combinations = [
         ['mode' => 'trending', 'val' => 'day', 'rank' => true, 'qual' => false, 'badge' => 'Trending'],
         ['mode' => 'trending', 'val' => 'week', 'rank' => true, 'qual' => false, 'badge' => 'Trending'],
-        ['mode' => 'upcoming', 'val' => 'day', 'rank' => false, 'qual' => true, 'badge' => 'New releases'],
-        ['mode' => 'upcoming', 'val' => 'week', 'rank' => false, 'qual' => true, 'badge' => 'New releases']
+        ['mode' => 'upcoming', 'val' => 'movie', 'rank' => false, 'qual' => true, 'badge' => 'Upcoming'],
+        ['mode' => 'upcoming', 'val' => 'tv', 'rank' => false, 'qual' => true, 'badge' => 'Upcoming']
     ];
     
     foreach ($combinations as $c) {
@@ -864,10 +968,12 @@ function sunplex_prewarm_slider_caches() {
         
         $items = ($mode === 'upcoming') ? sp_sliders_get_upcoming($val) : sp_sliders_get_trending($val);
         ob_start();
-        sp_sliders_render_items($items, $badge, $rank, $qual);
+        sp_sliders_render_items($items, $badge, $rank, $qual, ($mode === 'upcoming'));
         $html = ob_get_clean();
         
-        sp_cache_set($cache_key, $html, HOUR_IN_SECONDS * 4);
+        // Save to cache: 4 hours if not empty, otherwise 5 minutes
+        $ttl = !empty($items) ? (HOUR_IN_SECONDS * 4) : 300;
+        sp_cache_set($cache_key, $html, $ttl);
     }
 }
 
@@ -879,7 +985,7 @@ add_shortcode('sunplex_trending', function($atts) {
     }
     $a = shortcode_atts([
         'title'         => 'Global Trending',
-        'items'         => '7',
+        'items'         => '20',
         'badge'         => 'Trending',
         'quality'       => 'no',
         'rank'          => 'yes'
@@ -888,8 +994,21 @@ add_shortcode('sunplex_trending', function($atts) {
     $items = sp_sliders_get_trending('day'); 
     ob_start(); ?>
     <div class="tr-wrap sp-trending-slider notranslate" data-rank="<?php echo $a['rank']; ?>" data-quality="<?php echo $a['quality']; ?>" data-badge="<?php echo esc_attr($a['badge']); ?>">
-        <div class="tr-ambient-bg"></div><div class="tr-head"><h2 class="tr-title-lbl"><?php echo esc_html($a['title']); ?></h2><div class="tr-tabs"><span class="tr-pill"></span><button class="tr-tab active" data-val="day">Today</button><button class="tr-tab" data-val="week">This Week</button></div><div class="tr-nav"><div class="nav_items_module"><a class="btn tr-prev"><i class="fas fa-caret-left"></i></a><a class="btn tr-next"><i class="fas fa-caret-right"></i></a></div></div></div><div class="tr-carousel-outer"><div class="tr-loader"><div class="tr-spinner"></div><div class="tr-loader-txt">Loading...</div></div><div class="owl-carousel trending-owl"><?php sp_sliders_render_items($items, $a['badge'], ($a['rank']==='yes'), ($a['quality']==='yes')); ?></div></div></div>
-    <script>jQuery(document).ready(function($) { spSlidersInit('.sp-trending-slider', '.trending-owl', 10000, <?php echo intval($a['items']); ?>, 'trending'); });</script>
+        <div class="tr-ambient-bg" style="pointer-events: none !important;"></div><div class="tr-head"><h2 class="tr-title-lbl"><?php echo esc_html($a['title']); ?></h2><div class="tr-tabs"><span class="tr-pill"></span><button class="tr-tab active" data-val="day">Today</button><button class="tr-tab" data-val="week">This Week</button></div><div class="tr-nav"><div class="nav_items_module"><a class="btn tr-prev"><i class="fas fa-caret-left"></i></a><a class="btn tr-next"><i class="fas fa-caret-right"></i></a></div></div></div><div class="tr-carousel-outer"><div class="tr-loader"><div class="tr-spinner"></div><div class="tr-loader-txt">Loading...</div></div><div class="owl-carousel trending-owl"><?php sp_sliders_render_items($items, $a['badge'], ($a['rank']==='yes'), ($a['quality']==='yes')); ?></div></div></div>
+    <script>
+    (function() {
+        function init() {
+            if (typeof jQuery !== 'undefined' && typeof spSlidersInit === 'function') {
+                jQuery(document).ready(function($) {
+                    spSlidersInit('.sp-trending-slider', '.trending-owl', 10000, <?php echo intval($a['items']); ?>, 'trending');
+                });
+            } else {
+                setTimeout(init, 50);
+            }
+        }
+        init();
+    })();
+    </script>
     <?php return ob_get_clean();
 });
 
@@ -958,8 +1077,21 @@ add_shortcode('sunplex_featured', function($atts) {
         ]; 
     endwhile; wp_reset_postdata(); 
     ob_start(); ?>
-    <div class="tr-wrap sp-featured-slider notranslate"><div class="tr-ambient-bg"></div><div class="tr-head"><h2 class="tr-title-lbl"><?php echo esc_html($a['title']); ?></h2><div class="tr-nav"><div class="nav_items_module"><a class="btn tr-prev"><i class="fas fa-caret-left"></i></a><a class="btn tr-next"><i class="fas fa-caret-right"></i></a></div></div></div><div class="tr-carousel-outer"><div class="owl-carousel featured-owl"><?php sp_sliders_render_items($items, $a['badge'], ($a['rank']==='yes'), ($a['quality']==='yes')); ?></div></div></div>
-    <script>jQuery(document).ready(function($) { spSlidersInit('.sp-featured-slider', '.featured-owl', 10000, <?php echo intval($a['items']); ?>, 'featured'); });</script>
+    <div class="tr-wrap sp-featured-slider notranslate"><div class="tr-ambient-bg" style="pointer-events: none !important;"></div><div class="tr-head"><h2 class="tr-title-lbl"><?php echo esc_html($a['title']); ?></h2><div class="tr-nav"><div class="nav_items_module"><a class="btn tr-prev"><i class="fas fa-caret-left"></i></a><a class="btn tr-next"><i class="fas fa-caret-right"></i></a></div></div></div><div class="tr-carousel-outer"><div class="owl-carousel featured-owl"><?php sp_sliders_render_items($items, $a['badge'], ($a['rank']==='yes'), ($a['quality']==='yes')); ?></div></div></div>
+    <script>
+    (function() {
+        function init() {
+            if (typeof jQuery !== 'undefined' && typeof spSlidersInit === 'function') {
+                jQuery(document).ready(function($) {
+                    spSlidersInit('.sp-featured-slider', '.featured-owl', 10000, <?php echo intval($a['items']); ?>, 'featured');
+                });
+            } else {
+                setTimeout(init, 50);
+            }
+        }
+        init();
+    })();
+    </script>
     <?php return ob_get_clean();
 });
 
@@ -978,8 +1110,21 @@ add_shortcode('sunplex_upcoming', function($atts) {
     $items = sp_sliders_get_upcoming('movie'); 
     ob_start(); ?>
     <div class="tr-wrap sp-upcoming-slider notranslate" data-rank="<?php echo $a['rank']; ?>" data-quality="<?php echo $a['quality']; ?>" data-badge="<?php echo esc_attr($a['badge']); ?>">
-        <div class="tr-ambient-bg"></div><div class="tr-head"><h2 class="tr-title-lbl"><?php echo esc_html($a['title']); ?></h2><div class="tr-tabs"><span class="tr-pill"></span><button class="tr-tab active" data-val="movie">Movies</button><button class="tr-tab" data-val="tv">TV Shows</button></div><div class="tr-nav"><div class="nav_items_module"><a class="btn tr-prev"><i class="fas fa-caret-left"></i></a><a class="btn tr-next"><i class="fas fa-caret-right"></i></a></div></div></div><div class="tr-carousel-outer"><div class="tr-loader"><div class="tr-spinner"></div><div class="tr-loader-txt">Loading...</div></div><div class="owl-carousel upcoming-owl"><?php sp_sliders_render_items($items, $a['badge'], ($a['rank']==='yes'), ($a['quality']==='yes'), true); ?></div></div></div>
-    <script>jQuery(document).ready(function($) { spSlidersInit('.sp-upcoming-slider', '.upcoming-owl', 10000, <?php echo intval($a['items']); ?>, 'upcoming'); });</script>
+        <div class="tr-ambient-bg" style="pointer-events: none !important;"></div><div class="tr-head"><h2 class="tr-title-lbl"><?php echo esc_html($a['title']); ?></h2><div class="tr-tabs"><span class="tr-pill"></span><button class="tr-tab active" data-val="movie">Movies</button><button class="tr-tab" data-val="tv">TV Shows</button></div><div class="tr-nav"><div class="nav_items_module"><a class="btn tr-prev"><i class="fas fa-caret-left"></i></a><a class="btn tr-next"><i class="fas fa-caret-right"></i></a></div></div></div><div class="tr-carousel-outer"><div class="tr-loader"><div class="tr-spinner"></div><div class="tr-loader-txt">Loading...</div></div><div class="owl-carousel upcoming-owl"><?php sp_sliders_render_items($items, $a['badge'], ($a['rank']==='yes'), ($a['quality']==='yes'), true); ?></div></div></div>
+    <script>
+    (function() {
+        function init() {
+            if (typeof jQuery !== 'undefined' && typeof spSlidersInit === 'function') {
+                jQuery(document).ready(function($) {
+                    spSlidersInit('.sp-upcoming-slider', '.upcoming-owl', 10000, <?php echo intval($a['items']); ?>, 'upcoming');
+                });
+            } else {
+                setTimeout(init, 50);
+            }
+        }
+        init();
+    })();
+    </script>
     <?php return ob_get_clean();
 });
 
@@ -1065,7 +1210,7 @@ add_shortcode('sunplex_category', function($atts) {
     $unique_id = 'cat-slider-' . md5($a['cat'] . $a['title']);
     ob_start(); ?>
     <div class="tr-wrap sp-<?php echo $unique_id; ?>-wrap notranslate">
-        <div class="tr-ambient-bg"></div>
+        <div class="tr-ambient-bg" style="pointer-events: none !important;"></div>
         <div class="tr-head">
             <h2 class="tr-title-lbl"><?php echo esc_html($a['title']); ?></h2>
             <div class="tr-nav">
@@ -1081,7 +1226,20 @@ add_shortcode('sunplex_category', function($atts) {
             </div>
         </div>
     </div>
-    <script>jQuery(document).ready(function($) { spSlidersInit('.sp-<?php echo $unique_id; ?>-wrap', '.<?php echo $unique_id; ?>-owl', 10000, <?php echo intval($a['items']); ?>, 'category'); });</script>
+    <script>
+    (function() {
+        function init() {
+            if (typeof jQuery !== 'undefined' && typeof spSlidersInit === 'function') {
+                jQuery(document).ready(function($) {
+                    spSlidersInit('.sp-<?php echo $unique_id; ?>-wrap', '.<?php echo $unique_id; ?>-owl', 10000, <?php echo intval($a['items']); ?>, 'category');
+                });
+            } else {
+                setTimeout(init, 50);
+            }
+        }
+        init();
+    })();
+    </script>
     <?php return ob_get_clean();
 });
 
@@ -1497,223 +1655,233 @@ add_shortcode('sunplex_main_slider', function($atts) {
     </div>
 
     <script>
-    (function($){
-        $(document).ready(function() {
-            var wrap     = document.getElementById('<?php echo $unique_id; ?>');
-            if (!wrap) return;
+    (function() {
+        function init() {
+            if (typeof jQuery !== 'undefined') {
+                (function($){
+                    $(document).ready(function() {
+                        var wrap     = document.getElementById('<?php echo $unique_id; ?>');
+                        if (!wrap) return;
 
-            var autoplayMs = <?php echo $autoplay_ms; ?>; // Enforced 15 seconds (15000ms)
-            var $owl       = $(wrap).find('.sp-main-owl');
-            var $bgs       = $(wrap).find('.sp-ms-bg');
-            var $dots      = $(wrap).find('.sp-ms-dot-btn');
-            var totalSlides = $bgs.length;
-            var currentIdx  = 0;
-            var autoplayTimer;
-            var transitioning = false;
+                        var autoplayMs = <?php echo $autoplay_ms; ?>;
+                        var $owl       = $(wrap).find('.sp-main-owl');
+                        var $bgs       = $(wrap).find('.sp-ms-bg');
+                        var $dots      = $(wrap).find('.sp-ms-dot-btn');
+                        var totalSlides = $bgs.length;
+                        var currentIdx  = 0;
+                        var autoplayTimer;
+                        var transitioning = false;
 
-            // ── Init Sunplex Namespaced Carousel ─────────────────────
-            if (typeof $.fn.sunplexCarousel !== 'undefined') {
-                $owl.sunplexCarousel({
-                    singleItem          : true,
-                    autoPlay            : false,   // We manage timing ourselves
-                    slideSpeed          : 700,
-                    paginationSpeed     : 700,
-                    stopOnHover         : false,
-                    navigation          : false,
-                    pagination          : false,
-                    mouseDrag           : true,
-                    touchDrag           : true,
-                    responsiveRefreshRate: 200,
-                    afterAction: function(el) {
-                        var newIdx = $owl.data('sunplexCarousel') ? $owl.data('sunplexCarousel').currentItem : 0;
-                        switchBg(newIdx);
-                    }
-                });
-            }
-
-            // ── Auto Preview Logic ────────────────────────────────────
-            var previewTimer;
-            var fadeTimer;
-
-            function startPreviewDelay(targetIdx) {
-                stopAllPreviews();
-                if (isTrailerPlaying) return;
-
-                var idx = (typeof targetIdx !== 'undefined') ? targetIdx : currentIdx;
-                var $activeBg = $bgs.eq(idx);
-                var trailerId = $activeBg.data('trailer');
-                if (!trailerId || isTrailerPlaying) return;
-
-                var $preview = $activeBg.find('.sp-auto-preview');
-                if ($preview.find('iframe, video').length) return;
-
-                // Create iframe and let it buffer in background
-                var iframeHtml = '<iframe src="https://www.youtube.com/embed/' + trailerId + '?autoplay=1&mute=1&controls=0&rel=0&showinfo=0&iv_load_policy=3&cc_load_policy=0&fs=0&disablekb=1&vq=hd1080&modestbranding=1&autohide=1&playsinline=1" frameborder="0" style="border:0 !important; outline:none !important; box-shadow:none !important; -webkit-box-shadow:none !important; background:transparent !important;" allow="autoplay; encrypted-media" tabindex="-1" title="Background trailer preview"></iframe>';
-                
-                var $ifr = jQuery(iframeHtml);
-                $preview.html($ifr).removeClass('is-playing');
-
-                // Fade in video after option duration (e.g. 1000ms) has fully passed!
-                previewTimer = setTimeout(function() {
-                    if ($activeBg.hasClass('is-active') && !isTrailerPlaying) {
-                        $activeBg.addClass('is-video-playing');
-                        $preview.addClass('is-playing');
-                    }
-                }, <?php echo intval(get_option('sunplex_hero_image_duration', 1000)); ?>);
-            }
-
-            function stopAllPreviews() {
-                clearTimeout(previewTimer);
-                clearTimeout(fadeTimer);
-                $bgs.removeClass('is-video-playing');
-                $(wrap).find('.sp-auto-preview').empty().removeClass('is-playing');
-            }
-
-            // ── Background switcher ──────────────────────────────────
-            function switchBg(idx) {
-                stopAllPreviews();
-                
-                // Clear and restart autoplay interval on slide switch (drag, swipe, clicks)
-                // so the newly entered slide stays for a full 15 seconds!
-                if (!isTrailerPlaying) {
-                    clearInterval(autoplayTimer);
-                    autoplayTimer = setInterval(function() {
-                        var next = (currentIdx + 1) % totalSlides;
+                        // ── Init Sunplex Namespaced Carousel ─────────────────────
                         if (typeof $.fn.sunplexCarousel !== 'undefined') {
-                            $owl.trigger('sunplexCarousel.goTo', next);
+                            $owl.sunplexCarousel({
+                                singleItem          : true,
+                                autoPlay            : false,   // We manage timing ourselves
+                                slideSpeed          : 700,
+                                paginationSpeed     : 700,
+                                stopOnHover         : false,
+                                navigation          : false,
+                                pagination          : false,
+                                mouseDrag           : true,
+                                touchDrag           : true,
+                                responsiveRefreshRate: 200,
+                                afterAction: function(el) {
+                                    var newIdx = $owl.data('sunplexCarousel') ? $owl.data('sunplexCarousel').currentItem : 0;
+                                    switchBg(newIdx);
+                                }
+                            });
                         }
-                    }, autoplayMs);
-                }
 
-                if (transitioning || idx === currentIdx) {
-                    currentIdx = idx;
-                    syncDots();
-                    startPreviewDelay(idx);
-                    return;
-                }
-                transitioning = true;
-                var $old = $bgs.eq(currentIdx);
-                var $new = $bgs.eq(idx);
+                        // ── Auto Preview Logic ────────────────────────────────────
+                        var previewTimer;
+                        var fadeTimer;
 
-                $old.removeClass('is-active').addClass('is-leaving');
-                $new.addClass('is-active');
+                        function startPreviewDelay(targetIdx) {
+                            stopAllPreviews();
+                            if (isTrailerPlaying) return;
 
-                // Start loading the incoming slide's trailer immediately during transition!
-                startPreviewDelay(idx);
+                            var idx = (typeof targetIdx !== 'undefined') ? targetIdx : currentIdx;
+                            var $activeBg = $bgs.eq(idx);
+                            var trailerId = $activeBg.data('trailer');
+                            if (!trailerId || isTrailerPlaying) return;
 
-                setTimeout(function() {
-                    $old.removeClass('is-leaving');
-                    currentIdx = idx;
-                    transitioning = false;
-                    syncDots();
-                }, 1000);
+                            var $preview = $activeBg.find('.sp-auto-preview');
+                            if ($preview.find('iframe, video').length) return;
 
-                // Animate slide content
-                var $activeItem = $owl.find('.sp-main-slide').eq(idx);
-                $activeItem.find('.sp-main-inner').addClass('sp-content-enter');
-                setTimeout(function() {
-                    $activeItem.find('.sp-main-inner').removeClass('sp-content-enter');
-                }, 900);
+                            // Create iframe and let it buffer in background
+                            var iframeHtml = '<iframe src="https://www.youtube.com/embed/' + trailerId + '?autoplay=1&mute=1&controls=0&rel=0&showinfo=0&iv_load_policy=3&cc_load_policy=0&fs=0&disablekb=1&vq=hd1080&modestbranding=1&autohide=1&playsinline=1" frameborder="0" style="border:0 !important; outline:none !important; box-shadow:none !important; -webkit-box-shadow:none !important; background:transparent !important;" allow="autoplay; encrypted-media" tabindex="-1" title="Background trailer preview"></iframe>';
+                            
+                            var $ifr = jQuery(iframeHtml);
+                            $preview.html($ifr).removeClass('is-playing');
+
+                            // Fade in video after option duration (e.g. 1000ms) has fully passed!
+                            previewTimer = setTimeout(function() {
+                                if ($activeBg.hasClass('is-active') && !isTrailerPlaying) {
+                                    $activeBg.addClass('is-video-playing');
+                                    $preview.addClass('is-playing');
+                                }
+                            }, <?php echo intval(get_option('sunplex_hero_image_duration', 1000)); ?>);
+                        }
+
+                        function stopAllPreviews() {
+                            clearTimeout(previewTimer);
+                            clearTimeout(fadeTimer);
+                            $bgs.removeClass('is-video-playing');
+                            $(wrap).find('.sp-auto-preview').empty().removeClass('is-playing');
+                        }
+
+                        // ── Background switcher ──────────────────────────────────
+                        function switchBg(idx) {
+                            stopAllPreviews();
+                            
+                            // Clear and restart autoplay interval on slide switch (drag, swipe, clicks)
+                            // so the newly entered slide stays for a full 15 seconds!
+                            if (!isTrailerPlaying) {
+                                clearInterval(autoplayTimer);
+                                autoplayTimer = setInterval(function() {
+                                    var next = (currentIdx + 1) % totalSlides;
+                                    if (typeof $.fn.sunplexCarousel !== 'undefined') {
+                                        $owl.trigger('sunplexCarousel.goTo', next);
+                                    }
+                                }, autoplayMs);
+                            }
+
+                            if (transitioning || idx === currentIdx) {
+                                currentIdx = idx;
+                                syncDots();
+                                startPreviewDelay(idx);
+                                return;
+                            }
+                            transitioning = true;
+                            var $old = $bgs.eq(currentIdx);
+                            var $new = $bgs.eq(idx);
+
+                            $old.removeClass('is-active').addClass('is-leaving');
+                            $new.addClass('is-active');
+
+                            // Start loading the incoming slide's trailer immediately during transition!
+                            startPreviewDelay(idx);
+
+                            setTimeout(function() {
+                                $old.removeClass('is-leaving');
+                                currentIdx = idx;
+                                transitioning = false;
+                                syncDots();
+                            }, 1000);
+
+                            // Animate slide content
+                            var $activeItem = $owl.find('.sp-main-slide').eq(idx);
+                            $activeItem.find('.sp-main-inner').addClass('sp-content-enter');
+                            setTimeout(function() {
+                                $activeItem.find('.sp-main-inner').removeClass('sp-content-enter');
+                            }, 900);
+                        }
+
+                        function syncDots() {
+                            $dots.removeClass('is-active');
+                            $dots.eq(currentIdx).addClass('is-active');
+                        }
+
+                        // ── Autoplay ─────────────────────────────────────────────
+                        function startAutoplay() {
+                            clearInterval(autoplayTimer);
+                            autoplayTimer = setInterval(function() {
+                                var next = (currentIdx + 1) % totalSlides;
+                                if (typeof $.fn.sunplexCarousel !== 'undefined') {
+                                    $owl.trigger('sunplexCarousel.goTo', next);
+                                }
+                            }, autoplayMs);
+                        }
+
+                        // ── Autoplay Stop ──
+                        function stopAutoplay() {
+                            clearInterval(autoplayTimer);
+                            stopAllPreviews();
+                        }
+
+                        startAutoplay();
+                        startPreviewDelay();
+
+                        // ── Hover to Pause ───────────────────────────────────────
+                        $(wrap).find('.sp-main-inner').on('mouseenter', function() {
+                            clearInterval(autoplayTimer);
+                            stopAllPreviews();
+                        }).on('mouseleave', function() {
+                            if (!isTrailerPlaying) {
+                                startAutoplay();
+                                startPreviewDelay();
+                            }
+                        });
+
+                        // ── Trailer logic ─────────────────────────────────────────
+                        var $trailerContainer = $(wrap).find('.sp-trailer-container');
+                        var $trailerVideo     = $(wrap).find('.sp-trailer-video-embed');
+                        var isTrailerPlaying  = false;
+
+                        $(wrap).on('click', '.sp-play-trailer', function(e) {
+                            e.preventDefault();
+                            var trailerId = $(this).data('trailer');
+                            if (!trailerId) return;
+
+                            stopAutoplay();
+                            stopAllPreviews();
+                            isTrailerPlaying = true;
+
+                            var iframeHtml = '<iframe src="https://www.youtube.com/embed/' + trailerId + '?autoplay=1&rel=0&enablejsapi=1&controls=1&mute=0&vq=hd1080" allow="autoplay; encrypted-media" allowfullscreen></iframe>';
+                            $trailerVideo.html(iframeHtml);
+                            $trailerContainer.addClass('is-active');
+
+                            // Reset transforms for parallax
+                            $bgs.css('transform', 'scale(1.1) translate(0,0)');
+                            $(wrap).find('.sp-main-inner').css('transform', 'translate(0,0)');
+                        });
+
+                        function closeTrailer() {
+                            if (isTrailerPlaying) {
+                                $trailerContainer.removeClass('is-active');
+                                $trailerVideo.empty();
+                                isTrailerPlaying = false;
+                                startPreviewDelay();
+                            }
+                        }
+
+                        $(wrap).find('.sp-close-trailer').on('click', function() {
+                            closeTrailer();
+                            startAutoplay();
+                        });
+
+                        // ── Navigation ───────────────────────────────────────────
+                        $(wrap).find('.sp-ms-prev').on('click', function(e) {
+                            e.preventDefault();
+                            closeTrailer();
+                            stopAutoplay();
+                            $owl.trigger('sunplexCarousel.prev');
+                            startAutoplay();
+                        });
+                        $(wrap).find('.sp-ms-next').on('click', function(e) {
+                            e.preventDefault();
+                            closeTrailer();
+                            stopAutoplay();
+                            $owl.trigger('sunplexCarousel.next');
+                            startAutoplay();
+                        });
+
+                        // ── Dot clicks ───────────────────────────────────────────
+                        $dots.on('click', function() {
+                            var idx = parseInt($(this).data('index'), 10);
+                            closeTrailer();
+                            stopAutoplay();
+                            $owl.trigger('sunplexCarousel.goTo', idx);
+                            startAutoplay();
+                        });
+                    });
+                })(jQuery);
+            } else {
+                setTimeout(init, 50);
             }
-
-            function syncDots() {
-                $dots.removeClass('is-active');
-                $dots.eq(currentIdx).addClass('is-active');
-            }
-
-            // ── Autoplay ─────────────────────────────────────────────
-            function startAutoplay() {
-                clearInterval(autoplayTimer);
-                autoplayTimer = setInterval(function() {
-                    var next = (currentIdx + 1) % totalSlides;
-                    if (typeof $.fn.sunplexCarousel !== 'undefined') {
-                        $owl.trigger('sunplexCarousel.goTo', next);
-                    }
-                }, autoplayMs);
-            }
-
-            function stopAutoplay() {
-                clearInterval(autoplayTimer);
-                stopAllPreviews();
-            }
-
-            startAutoplay();
-            startPreviewDelay();
-
-            // ── Hover to Pause ───────────────────────────────────────
-            $(wrap).find('.sp-main-inner').on('mouseenter', function() {
-                clearInterval(autoplayTimer);
-                stopAllPreviews();
-            }).on('mouseleave', function() {
-                if (!isTrailerPlaying) {
-                    startAutoplay();
-                    startPreviewDelay();
-                }
-            });
-
-            // ── Trailer logic ─────────────────────────────────────────
-            var $trailerContainer = $(wrap).find('.sp-trailer-container');
-            var $trailerVideo     = $(wrap).find('.sp-trailer-video-embed');
-            var isTrailerPlaying  = false;
-
-            $(wrap).on('click', '.sp-play-trailer', function(e) {
-                e.preventDefault();
-                var trailerId = $(this).data('trailer');
-                if (!trailerId) return;
-
-                stopAutoplay();
-                stopAllPreviews();
-                isTrailerPlaying = true;
-
-                var iframeHtml = '<iframe src="https://www.youtube.com/embed/' + trailerId + '?autoplay=1&rel=0&enablejsapi=1&controls=1&mute=0&vq=hd1080" allow="autoplay; encrypted-media" allowfullscreen></iframe>';
-                $trailerVideo.html(iframeHtml);
-                $trailerContainer.addClass('is-active');
-
-                // Reset transforms for parallax
-                $bgs.css('transform', 'scale(1.1) translate(0,0)');
-                $(wrap).find('.sp-main-inner').css('transform', 'translate(0,0)');
-            });
-
-            function closeTrailer() {
-                if (isTrailerPlaying) {
-                    $trailerContainer.removeClass('is-active');
-                    $trailerVideo.empty();
-                    isTrailerPlaying = false;
-                    startPreviewDelay();
-                }
-            }
-
-            $(wrap).find('.sp-close-trailer').on('click', function() {
-                closeTrailer();
-                startAutoplay();
-            });
-
-            // ── Navigation ───────────────────────────────────────────
-            $(wrap).find('.sp-ms-prev').on('click', function(e) {
-                e.preventDefault();
-                closeTrailer();
-                stopAutoplay();
-                $owl.trigger('sunplexCarousel.prev');
-                startAutoplay();
-            });
-            $(wrap).find('.sp-ms-next').on('click', function(e) {
-                e.preventDefault();
-                closeTrailer();
-                stopAutoplay();
-                $owl.trigger('sunplexCarousel.next');
-                startAutoplay();
-            });
-
-            // ── Dot clicks ───────────────────────────────────────────
-            $dots.on('click', function() {
-                var idx = parseInt($(this).data('index'), 10);
-                closeTrailer();
-                stopAutoplay();
-                $owl.trigger('sunplexCarousel.goTo', idx);
-                startAutoplay();
-            });
-        });
-    })(jQuery);
+        }
+        init();
+    })();
     </script>
     <?php return ob_get_clean();
 });
@@ -1761,25 +1929,17 @@ function sunplex_search_index_db_init() {
  
         require_once( ABSPATH . 'wp-admin/includes/upgrade.php' );
         dbDelta( $sql );
+        $wpdb->query("DELETE FROM {$wpdb->prefix}sunplex_search_index WHERE post_type = 'episodes'");
         update_option('sunplex_search_db_version', $db_ver);
-        
-        // Trigger automatic one-time bulk index populating for existing entries
-        sunplex_run_bulk_indexing();
-    } else {
-        // Self-healing: if the table exists but is empty, contains malformed CLI URLs, or lacks the search_keywords column
-        $count = $wpdb->get_var("SELECT COUNT(*) FROM $table_name");
-        $has_broken_urls = $wpdb->get_var("SELECT COUNT(*) FROM $table_name WHERE poster_url LIKE ':/%' OR permalink LIKE ':/%' OR poster_url LIKE '%/:/%' OR permalink LIKE '%/:/%'");
-        $has_column = $wpdb->get_results("SHOW COLUMNS FROM $table_name LIKE 'search_keywords'");
-        
-        if ($count == 0 || $has_broken_urls > 0 || empty($has_column)) {
-            sunplex_run_bulk_indexing();
-        }
     }
 }
 add_action('init', 'sunplex_search_index_db_init');
 
 function sp_search_analytics_db_init() {
     if (get_option('sunplex_module_search_indexing', 'yes') === 'no') {
+        return;
+    }
+    if (get_option('sp_analytics_db_version') === '1.0') {
         return;
     }
     global $wpdb;
@@ -1806,6 +1966,7 @@ function sp_search_analytics_db_init() {
 
     require_once ABSPATH . 'wp-admin/includes/upgrade.php';
     dbDelta($sql);
+    update_option('sp_analytics_db_version', '1.0');
 }
 add_action('init', 'sp_search_analytics_db_init');
 
@@ -2101,7 +2262,7 @@ function sp_translate_en_to_bn($text) {
     
     $response = wp_remote_get($url, [
         'timeout'     => 5,
-        'sslverify'   => false,
+        'sslverify'   => true,
         'user-agent'  => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
     ]);
     
@@ -2371,9 +2532,16 @@ function sp_index_post_data($post_id, $post = null, $update = null) {
     $title = html_entity_decode(get_the_title($post_id), ENT_QUOTES, 'UTF-8');
 
     // Get Poster Image
-    $poster = get_the_post_thumbnail_url($post_id, 'dt_poster') ?: get_post_meta($post_id, 'dt_poster', true);
-    if (empty($poster)) {
-        $poster = get_post_meta($post_id, 'dt_poster', true);
+    if ($post_type === 'episodes') {
+        $poster = get_the_post_thumbnail_url($post_id, 'dt_episode_a') ?: get_post_meta($post_id, 'dt_backdrop', true);
+        if (empty($poster)) {
+            $poster = get_post_meta($post_id, 'dt_backdrop', true);
+        }
+    } else {
+        $poster = get_the_post_thumbnail_url($post_id, 'dt_poster') ?: get_post_meta($post_id, 'dt_poster', true);
+        if (empty($poster)) {
+            $poster = get_post_meta($post_id, 'dt_poster', true);
+        }
     }
     $poster_url = sp_get_image_url($poster);
     if (empty($poster_url)) {
@@ -3040,37 +3208,28 @@ function sp_rest_suggestions($request) {
         }, $casts)], 200);
     }
 
-    // Advanced SQL Relevance Scoring
-    $words = array_filter(explode(' ', $q));
-    $select_clauses = [];
-    $where_clauses = [];
-    
-    $relevance_bind = [];
-    $where_bind = [];
-    
-    $like_full = '%' . $wpdb->esc_like($q) . '%';
-    $select_clauses[] = "(CASE WHEN title LIKE %s THEN 10 ELSE 0 END + CASE WHEN search_keywords LIKE %s THEN 5 ELSE 0 END)";
-    $relevance_bind[] = $like_full;
-    $relevance_bind[] = $like_full;
-    
-    foreach ($words as $word) {
-        $like_word = '%' . $wpdb->esc_like($word) . '%';
-        $select_clauses[] = "(CASE WHEN title LIKE %s THEN 3 ELSE 0 END + CASE WHEN search_keywords LIKE %s THEN 2 ELSE 0 END)";
-        $relevance_bind[] = $like_word;
-        $relevance_bind[] = $like_word;
-        
-        $where_clauses[] = "(title LIKE %s OR search_keywords LIKE %s)";
-        $where_bind[] = $like_word;
-        $where_bind[] = $like_word;
-    }
-    
-    $relevance_sql = implode(' + ', $select_clauses);
-    $where_sql = implode(' OR ', $where_clauses);
-    
+    // Advanced SQL Relevance Scoring (Starts-With & Exact Match Top Priority)
+    $exact_q       = $q;
+    $starts_q      = $wpdb->esc_like($q) . '%';
+    $starts_word_q = '% ' . $wpdb->esc_like($q) . '%';
+    $like_full     = '%' . $wpdb->esc_like($q) . '%';
+
+    $relevance_sql = "(CASE 
+        WHEN title = %s THEN 1000 
+        WHEN title LIKE %s THEN 500 
+        WHEN title LIKE %s THEN 300 
+        WHEN title LIKE %s THEN 100 
+        ELSE 0 
+    END + CASE WHEN search_keywords LIKE %s THEN 50 ELSE 0 END)";
+
+    $relevance_bind = [$exact_q, $starts_q, $starts_word_q, $like_full, $like_full];
+    $where_sql      = "(title LIKE %s OR search_keywords LIKE %s)";
+    $where_bind     = [$like_full, $like_full];
+
     $sql = "SELECT DISTINCT title, post_id, poster_url, release_year, post_type, ($relevance_sql) AS relevance_score 
             FROM $table 
             WHERE ($where_sql) 
-            ORDER BY relevance_score DESC, title ASC LIMIT 8";
+            ORDER BY relevance_score DESC, CHAR_LENGTH(title) ASC, title ASC LIMIT 8";
             
     $bind = array_merge($relevance_bind, $where_bind);
     $results = $wpdb->get_results($wpdb->prepare($sql, ...$bind), ARRAY_A);
@@ -3078,11 +3237,12 @@ function sp_rest_suggestions($request) {
     $suggestions = [];
     foreach ($results as $r) {
         $suggestions[] = [
-            'title'   => html_entity_decode($r['title'], ENT_QUOTES, 'UTF-8'),
-            'id'      => $r['post_id'],
-            'poster'  => $r['poster_url'],
-            'year'    => $r['release_year'],
-            'type'    => $r['post_type'],
+            'title'     => html_entity_decode($r['title'], ENT_QUOTES, 'UTF-8'),
+            'id'        => $r['post_id'],
+            'poster'    => $r['poster_url'],
+            'year'      => $r['release_year'],
+            'type'      => $r['post_type'],
+            'permalink' => get_permalink($r['post_id']),
         ];
     }
 
@@ -3639,6 +3799,56 @@ function sp_ajax_live_search() {
         }
     }
 
+    // 2.5 Sort results by Relevance Score (Best Match Top Priority)
+    if (!empty($query) && !empty($direct_results)) {
+        $q_clean = strtolower(trim($query));
+        
+        foreach ($direct_results as &$r) {
+            $t_clean = strtolower(trim($r['title']));
+            $score = 0;
+
+            if ($t_clean === $q_clean) {
+                $score += 1000; // Exact title match gets highest priority!
+            } elseif (strpos($t_clean, $q_clean) === 0) {
+                $score += 600; // Title starts with search query
+            } elseif (preg_match('/\b' . preg_quote($q_clean, '/') . '\b/i', $t_clean)) {
+                $score += 400; // Exact word match in title
+            } elseif (strpos($t_clean, $q_clean) !== false) {
+                $score += 250; // Partial title match
+            }
+
+            // Word-by-word title match score
+            $q_words = array_filter(explode(' ', $q_clean));
+            $matched_words = 0;
+            foreach ($q_words as $qw) {
+                if (strlen($qw) >= 2 && strpos($t_clean, $qw) !== false) {
+                    $matched_words++;
+                }
+            }
+            if (!empty($q_words) && $matched_words === count($q_words)) {
+                $score += 150;
+            }
+
+            // Metadata match scores
+            if (stripos($r['search_keywords'], $q_clean) !== false) $score += 50;
+            if (stripos($r['cast'], $q_clean) !== false) $score += 30;
+            if (stripos($r['directors'], $q_clean) !== false) $score += 30;
+
+            // Tie-breaker: Newer release year gets minor boost
+            $yr = intval($r['release_year']);
+            if ($yr > 1900) {
+                $score += ($yr / 2000);
+            }
+
+            $r['_relevance_score'] = $score;
+        }
+        unset($r);
+
+        usort($direct_results, function($a, $b) {
+            return ($b['_relevance_score'] <=> $a['_relevance_score']);
+        });
+    }
+
     // 3. Format results into structured grouped JSON categories
     $movies = [];
     $tvshows = [];
@@ -3773,7 +3983,7 @@ function sp_ajax_live_search() {
                  . '<stop offset="100%" stop-color="#0c1122" stop-opacity="0.95"/>'
                  . '</linearGradient></defs>'
                  . '<rect width="100" height="150" rx="8" fill="url(#g)"/>'
-                 . '<text x="50" y="85" font-family="Outfit, Inter, sans-serif" font-size="36" font-weight="bold" fill="%23ffffff" text-anchor="middle">' . esc_html($letter) . '</text>'
+                 . '<text x="50" y="85" font-family="sans-serif" font-size="36" font-weight="bold" fill="%23ffffff" text-anchor="middle">' . esc_html($letter) . '</text>'
                  . '</svg>';
             $poster_svg = 'data:image/svg+xml;utf8,' . rawurlencode($svg);
 
@@ -4236,12 +4446,9 @@ add_action('template_redirect', function() {
                             <div class="sp-search-field-wrap">
                                 <span class="sp-search-icon" style="cursor: pointer;"><i class="fas fa-search"></i></span>
                                 <span class="sp-search-spinner" style="display:none;"><i class="fas fa-circle-notch fa-spin"></i></span>
-                                <input type="text" id="sp-search-field" class="sp-adv-search-input" name="q" autocomplete="off" placeholder="Search movies, TV shows, stars..." value="<?php echo esc_attr($selected_filters['q']); ?>" data-placeholder-en="Search movies, TV shows, stars..." data-placeholder-bn="চলচ্চিত্র, টিভি সিরিজ, কাস্ট খুঁজুন...">
+                                <input type="text" id="sp-search-field" class="sp-adv-search-input" name="q" autocomplete="off" placeholder="Search..." value="<?php echo esc_attr($selected_filters['q']); ?>">
                                 <span class="sp-search-ghost" style="display:none;"></span>
                                 <button class="sp-search-clear" style="display:none;" type="button" aria-label="Clear search"><i class="fas fa-times"></i></button>
-                                <?php if (get_option('sunplex_show_voice_search', 'yes') === 'yes'): ?>
-                                <button class="sp-search-voice" type="button" aria-label="Voice search"><i class="fas fa-microphone"></i></button>
-                                <?php endif; ?>
                             </div>
                             <div class="sp-search-dropdown-wrap" style="display:none;">
                                 <div class="sp-search-dropdown-scroll">
@@ -4371,6 +4578,7 @@ add_action('wp_head', function() {
             opacity: 1 !important;
             visibility: visible !important;
             transform: none !important;
+            transition: none !important;
             min-height: 100vh !important;
             background: radial-gradient(circle at 50% 0%, rgba(20, 24, 33, 0.98) 0%, rgba(8, 10, 15, 0.99) 100%) !important;
         }
@@ -4495,12 +4703,9 @@ add_shortcode('sunplex_advanced_search', function($atts) {
                         <div class="sp-search-field-wrap">
                             <span class="sp-search-icon" style="cursor: pointer;"><i class="fas fa-search"></i></span>
                             <span class="sp-search-spinner" style="display:none;"><i class="fas fa-circle-notch fa-spin"></i></span>
-                            <input type="text" id="sp-search-field" class="sp-adv-search-input" name="q" autocomplete="off" placeholder="Search movies, TV shows, stars..." value="<?php echo esc_attr($selected_filters['q']); ?>" data-placeholder-en="Search movies, TV shows, stars..." data-placeholder-bn="চলচ্চিত্র, টিভি সিরিজ, কাস্ট খুঁজুন...">
+                            <input type="text" id="sp-search-field" class="sp-adv-search-input" name="q" autocomplete="off" placeholder="Search movies, TV shows, stars..." value="<?php echo esc_attr($selected_filters['q']); ?>">
                             <span class="sp-search-ghost" style="display:none;"></span>
                             <button class="sp-search-clear" style="display:none;" type="button" aria-label="Clear search"><i class="fas fa-times"></i></button>
-                            <?php if (get_option('sunplex_show_voice_search', 'yes') === 'yes'): ?>
-                            <button class="sp-search-voice" type="button" aria-label="Voice search"><i class="fas fa-microphone"></i></button>
-                            <?php endif; ?>
                         </div>
                         <div class="sp-search-dropdown-wrap" style="display:none;">
                             <div class="sp-search-dropdown-scroll">
@@ -4623,22 +4828,23 @@ add_shortcode('sunplex_live_search', function($atts) {
     }
     $a = shortcode_atts([
         'placeholder'    => 'Search movies, TV shows, stars...',
-        'placeholder_bn' => 'চলচ্চিত্র, টিভি সিরিজ, কাস্ট খুঁজুন...'
+        'placeholder_bn' => 'চলচ্চিত্র, টিভি সিরিজ, কাস্ট খুঁজুন...',
+        'form'           => 'true'
     ], $atts);
+
+    $wrap_tag = ($a['form'] === 'false') ? 'div' : 'form';
+    $form_attrs = ($a['form'] === 'false') ? 'class="sp-live-search-form"' : 'role="search" method="get" action="' . esc_url( home_url( '/' ) ) . '" class="sp-live-search-form"';
 
     ob_start();
     ?>
-    <form role="search" method="get" action="<?php echo esc_url( home_url( '/' ) ); ?>" class="sp-live-search-form">
+    <<?php echo $wrap_tag; ?> <?php echo $form_attrs; ?>>
         <div class="sp-live-search-container notranslate">
             <div class="sp-search-field-wrap">
                 <span class="sp-search-icon" style="cursor: pointer;"><i class="fas fa-search"></i></span>
                 <span class="sp-search-spinner" style="display:none;"><i class="fas fa-circle-notch fa-spin"></i></span>
-                <input type="text" id="sp-search-field" name="s" autocomplete="off" placeholder="<?php echo esc_attr($a['placeholder']); ?>" data-placeholder-en="<?php echo esc_attr($a['placeholder']); ?>" data-placeholder-bn="<?php echo esc_attr($a['placeholder_bn']); ?>">
+                <input type="text" id="sp-search-field" name="s" autocomplete="off" placeholder="<?php echo esc_attr($a['placeholder']); ?>">
                 <span class="sp-search-ghost" style="display:none;"></span>
                 <button class="sp-search-clear" style="display:none;" type="button" aria-label="Clear search"><i class="fas fa-times"></i></button>
-                <?php if (get_option('sunplex_show_voice_search', 'yes') === 'yes'): ?>
-                <button class="sp-search-voice" type="button" aria-label="Voice search"><i class="fas fa-microphone"></i></button>
-                <?php endif; ?>
                 <a class="sp-search-filter-toggle sp-tooltip" href="<?php echo esc_url(sp_get_advanced_search_url()); ?>" aria-label="Toggle advanced filters" data-tooltip="Advance search"><i class="fas fa-sliders-h"></i></a>
             </div>
             
@@ -4709,7 +4915,7 @@ add_shortcode('sunplex_live_search', function($atts) {
             <!-- Global search scripts enqueued dynamically in wp_footer hook -->
 
         </div>
-    </form>
+    </<?php echo $wrap_tag; ?>>
     <?php
     return ob_get_clean();
 });
@@ -4808,10 +5014,13 @@ add_action('pre_get_posts', function ($query) {
 /* ── 7. Load Premium Visual Dashboard Manager ── */
 require_once SP_SLIDERS_PATH . 'admin-dashboard.php';
 require_once SP_SLIDERS_PATH . 'includes/importer-logic.php';
+require_once SP_SLIDERS_PATH . 'includes/sp-log.php';
+require_once SP_SLIDERS_PATH . 'includes/sp-rest-api.php';
 
 
 add_action('wp_footer', function() {
-    $filter_options = sp_get_advanced_search_filter_options_data();
+    $is_adv_page = is_page('advanced-search') || get_query_var('sp_advanced_search');
+    $filter_options = $is_adv_page ? sp_get_advanced_search_filter_options_data() : null;
     ?>
             <script type="text/javascript">
             window.spFilterOptions = <?php echo json_encode($filter_options); ?>;
@@ -4842,138 +5051,21 @@ add_action('wp_footer', function() {
                             ).appendTo('head');
                         }
 
-                        /* Global Speech Recognition Setup (YouTube-Style Overlay) */
-                        var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-                        var recognition = null;
-                        var activeSearchField = null;
-                        var activeClearBtn = null;
-                        var capturedTranscript = '';
-                        var currentLang = 'en';
-                        var $voiceOverlay = null;
-
-                        if (SpeechRecognition) {
-                            recognition = new SpeechRecognition();
-                            recognition.continuous = false;
-                            recognition.interimResults = true;
-
-                            /* Inject Styles once */
-                            if (jQuery('#sp-voice-styles').length === 0) {
-                                jQuery('<style id="sp-voice-styles">' +
-                                    '.sp-voice-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(12, 17, 34, 0.96); backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px); z-index: 99999999; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0.3s ease; font-family: "Outfit", "Inter", sans-serif; color: #ffffff; }' +
-                                    '.sp-voice-overlay.is-active { opacity: 1; visibility: visible; }' +
-                                    '.sp-voice-close { position: absolute; top: 30px; right: 30px; background: rgba(255, 255, 255, 0.08); border: none; color: #ffffff; width: 46px; height: 46px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 24px; transition: background 0.2s, transform 0.2s; }' +
-                                    '.sp-voice-close:hover { background: rgba(255, 255, 255, 0.2); transform: scale(1.05); }' +
-                                    '.sp-voice-mic-wrap { position: relative; width: 130px; height: 130px; display: flex; align-items: center; justify-content: center; margin-bottom: 25px; }' +
-                                    '.sp-voice-mic-btn { width: 90px; height: 90px; border-radius: 50%; background: #ef4444; border: none; color: #ffffff; font-size: 30px; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 2; box-shadow: 0 10px 30px rgba(239, 68, 68, 0.4); transition: transform 0.2s; }' +
-                                    '.sp-voice-mic-btn:active { transform: scale(0.95); }' +
-                                    '.sp-voice-ripple { position: absolute; width: 100%; height: 100%; border-radius: 50%; background: rgba(239, 68, 68, 0.35); z-index: 1; animation: sp-pulse-ripple 1.6s infinite ease-out; }' +
-                                    '.sp-voice-ripple-2 { position: absolute; width: 100%; height: 100%; border-radius: 50%; background: rgba(239, 68, 68, 0.15); z-index: 1; animation: sp-pulse-ripple 1.6s infinite ease-out; animation-delay: 0.8s; }' +
-                                    '.sp-voice-status { font-size: 20px; font-weight: 700; margin-bottom: 12px; color: #e2e8f0; text-align: center; }' +
-                                    '.sp-voice-transcript { font-size: 26px; font-weight: 600; color: #fb4c01; text-align: center; max-width: 80%; min-height: 40px; line-height: 1.4; }' +
-                                    '@keyframes sp-pulse-ripple { 0% { transform: scale(0.8); opacity: 0.8; } 100% { transform: scale(1.8); opacity: 0; } }' +
-                                    '</style>'
-                                ).appendTo('head');
+                        /* Universal Mobile Search Button Interceptor: safely handle mobile search button clicks without freezing iPhone */
+                        $(document).on('click touchstart', '.search-button, .search-toggle, .open-search, .headitems .search-button, .search-menu-icon, .mobile-search-btn', function(e) {
+                            if ($(this).closest('#sp-advanced-search-overlay, .sp-adv-overlay').length) return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (window.spAdvOverlay && typeof window.spAdvOverlay.open === 'function') {
+                                window.spAdvOverlay.open();
+                            } else {
+                                var $input = $('#sp-search-field, input[name="s"], #s, .sp-search-input').first();
+                                if ($input.length) {
+                                    $input.focus();
+                                    $input.closest('.sp-live-search-container').find('.sp-search-dropdown-wrap').fadeIn(200);
+                                }
                             }
-
-                            /* Create HTML Overlay once */
-                            $voiceOverlay = jQuery('#sp-voice-overlay');
-                            if ($voiceOverlay.length === 0) {
-                                $voiceOverlay = jQuery('<div id="sp-voice-overlay" class="sp-voice-overlay">' +
-                                    '  <button type="button" class="sp-voice-close">&times;</button>' +
-                                    '  <div class="sp-voice-mic-wrap">' +
-                                    '    <div class="sp-voice-ripple"></div>' +
-                                    '    <div class="sp-voice-ripple-2"></div>' +
-                                    '    <button type="button" class="sp-voice-mic-btn"><i class="fas fa-microphone"></i></button>' +
-                                    '  </div>' +
-                                    '  <div class="sp-voice-status"></div>' +
-                                    '  <div class="sp-voice-transcript"></div>' +
-                                    '</div>'
-                                ).appendTo('body');
-                            }
-
-                            /* Wire overlay close actions */
-                            $voiceOverlay.find('.sp-voice-close').on('click', function() {
-                                recognition.stop();
-                                $voiceOverlay.removeClass('is-active');
-                            });
-                            $voiceOverlay.on('click', function(e) {
-                                if (jQuery(e.target).closest('.sp-voice-mic-wrap').length === 0) {
-                                    recognition.stop();
-                                    $voiceOverlay.removeClass('is-active');
-                                }
-                            });
-                            $voiceOverlay.find('.sp-voice-mic-btn').on('click', function(e) {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                recognition.stop();
-                                setTimeout(function() {
-                                    recognition.start();
-                                }, 200);
-                            });
-
-                            recognition.onstart = function() {
-                                capturedTranscript = '';
-                                jQuery('.sp-search-voice').addClass('listening');
-                                $voiceOverlay.find('.sp-voice-status').text(currentLang === 'bn' ? 'শুনছি... বলুন...' : 'Listening... Speak now...');
-                                $voiceOverlay.find('.sp-voice-transcript').text('');
-                                $voiceOverlay.addClass('is-active');
-                            };
-
-                            recognition.onresult = function(event) {
-                                var interim_transcript = '';
-                                var final_transcript = '';
-                                for (var i = event.resultIndex; i < event.results.length; ++i) {
-                                    if (event.results[i].isFinal) {
-                                        final_transcript += event.results[i][0].transcript;
-                                    } else {
-                                        interim_transcript += event.results[i][0].transcript;
-                                    }
-                                }
-                                var currentText = final_transcript || interim_transcript;
-                                if (currentText) {
-                                    $voiceOverlay.find('.sp-voice-transcript').text(currentText);
-                                }
-                                if (final_transcript) {
-                                    capturedTranscript = final_transcript;
-                                }
-                            };
-
-                            recognition.onend = function() {
-                                jQuery('.sp-search-voice').removeClass('listening');
-                                
-                                if (capturedTranscript) {
-                                    $voiceOverlay.find('.sp-voice-status').text(currentLang === 'bn' ? 'সম্পন্ন!' : 'Done!');
-                                    setTimeout(function() {
-                                        $voiceOverlay.removeClass('is-active');
-                                        var advancedUrl = '<?php echo esc_url(sp_get_advanced_search_url()); ?>';
-                                        var isAdvancedPage = window.location.href.indexOf(advancedUrl) !== -1 || jQuery('#sp-advanced-search-overlay').length > 0;
-                                        if (!isAdvancedPage) {
-                                            window.location.href = advancedUrl + '?q=' + encodeURIComponent(capturedTranscript);
-                                        } else {
-                                            if (activeSearchField) {
-                                                activeSearchField.val(capturedTranscript).trigger('input');
-                                            }
-                                            if (activeClearBtn) {
-                                                activeClearBtn.fadeIn(150);
-                                            }
-                                        }
-                                    }, 1000);
-                                } else {
-                                    $voiceOverlay.find('.sp-voice-status').text(currentLang === 'bn' ? 'কোনো শব্দ শোনা যায়নি' : 'No speech detected');
-                                    setTimeout(function() {
-                                        $voiceOverlay.removeClass('is-active');
-                                    }, 1200);
-                                }
-                            };
-
-                            recognition.onerror = function() {
-                                jQuery('.sp-search-voice').removeClass('listening');
-                                $voiceOverlay.find('.sp-voice-status').text(currentLang === 'bn' ? 'কোনো শব্দ শোনা যায়নি' : 'No speech detected');
-                                setTimeout(function() {
-                                    $voiceOverlay.removeClass('is-active');
-                                }, 1200);
-                            };
-                        }
+                        });
 
                         $('.sp-live-search-container').each(function() {
                             var $container = $(this);
@@ -4993,8 +5085,7 @@ add_action('wp_footer', function() {
                             var suggestionTimeout = null;
 
                             function syncPlaceholderLanguage() {
-                                var currentLang = localStorage.getItem('sp_selected_lang') || 'en';
-                                var placeholderText = currentLang === 'bn' ? $searchField.data('placeholder-bn') : $searchField.data('placeholder-en');
+                                var placeholderText = $searchField.data('placeholder-en') || $searchField.attr('placeholder');
                                 if (placeholderText) {
                                     $searchField.attr('placeholder', placeholderText);
                                 }
@@ -5015,31 +5106,7 @@ add_action('wp_footer', function() {
                                 }
                             });
 
-                            /* ── Bilingual Voice Search Trigger Logic ── */
-                            var $voiceBtn = $container.find('.sp-search-voice');
-                            if (!SpeechRecognition) {
-                                $voiceBtn.hide();
-                            } else {
-                                $voiceBtn.on('click', function(e) {
-                                    e.preventDefault();
-                                    e.stopPropagation();
 
-                                    activeSearchField = $searchField;
-                                    activeClearBtn = $clearBtn;
-                                    currentLang = localStorage.getItem('sp_selected_lang') || 'en';
-                                    recognition.lang = currentLang === 'bn' ? 'bn-BD' : 'en-US';
-
-                                    jQuery('.sp-search-voice').removeClass('listening');
-                                    $voiceBtn.addClass('listening');
-
-                                    if ($voiceOverlay.hasClass('is-active')) {
-                                        recognition.stop();
-                                        $voiceOverlay.removeClass('is-active');
-                                    } else {
-                                        recognition.start();
-                                    }
-                                });
-                            }
 
                             /* ── Live Trending Keywords Suggestion Logic ── */
                             var trendingCache = null;
@@ -5056,12 +5123,11 @@ add_action('wp_footer', function() {
                                 if (tag || year || quality || type) return;
 
                                 /* Build recently viewed list HTML */
-                                var activeLang = localStorage.getItem('sp_selected_lang') || 'en';
                                 var recentHtml = '';
                                 try {
                                     var recent = JSON.parse(localStorage.getItem('sp_recently_viewed') || '[]');
                                     if (recent && recent.length > 0) {
-                                        var recentTitle = activeLang === 'bn' ? '🕒 সম্প্রতি দেখা' : '🕒 Recently Viewed';
+                                        var recentTitle = '🕒 Recently Viewed';
                                         recentHtml = '<div class="sp-recent-wrap" style="margin-bottom: 18px; border-bottom: 1px solid #f1f5f9; padding-bottom: 12px;">' +
                                             '  <div class="sp-recent-header" style="font-size:12px; font-weight:700; color:#64748b; margin-bottom:8px; display:flex; align-items:center; gap:6px;">' + recentTitle + '</div>' +
                                             '  <div class="sp-recent-list" style="display:flex; flex-direction:column; gap:6px;">';
@@ -5077,8 +5143,7 @@ add_action('wp_footer', function() {
                                 } catch(e) {}
 
                                 var displayTrending = function(list) {
-                                    var activeLang = localStorage.getItem('sp_selected_lang') || 'en';
-                                    var titleText = activeLang === 'bn' ? '🔥 জনপ্রিয় অনুসন্ধানসমূহ' : '🔥 Popular Searches';
+                                    var titleText = '🔥 Popular Searches';
 
                                     var html = '<div class="sp-trending-container" style="padding:15px;">';
                                     html += recentHtml;
@@ -5131,7 +5196,11 @@ add_action('wp_footer', function() {
                                 }
                             });
 
-                            $searchField.on('input keyup', function() {
+                            $searchField.on('input keyup', function(e) {
+                                if (e && e.type === 'keyup') {
+                                    var navKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Tab', 'Shift', 'Control', 'Alt'];
+                                    if (navKeys.indexOf(e.key) !== -1) return;
+                                }
                                 var query = ($(this).val() || '').toString().trim();
                                 clearTimeout(searchTimeout);
                                 clearTimeout(suggestionTimeout);
@@ -5292,7 +5361,7 @@ add_action('wp_footer', function() {
                                         else if (item.type === 'games') typeLabel = 'Game';
                                         else if (item.type === 'softwares') typeLabel = 'Software';
                                         else if (item.type === 'tutorials') typeLabel = 'Tutorial';
-                                        html += '<button type="button" class="sp-main-suggestion-item" data-title="' + escapeHtml(item.title) + '">';
+                                        html += '<button type="button" class="sp-main-suggestion-item" data-title="' + escapeHtml(item.title) + '" data-href="' + escapeHtml(item.permalink || '#') + '">';
                                         html += '<span class="sp-main-suggestion-text">' + highlightMatch(item.title || '', query) + '</span>';
                                         html += '<span class="sp-main-suggestion-meta">' + escapeHtml(item.date || item.year || '') + (item.year ? ' &bull; ' : '') + escapeHtml(typeLabel) + '</span>';
                                         html += '</button>';
@@ -5592,21 +5661,29 @@ add_action('wp_footer', function() {
                                 }
                             });
 
-                            $container.on('click', '.sp-search-item', function(e) {
+                            $container.on('mouseenter', '.sp-main-suggestion-item, .sp-search-item', function() {
+                                $container.find('.sp-main-suggestion-item, .sp-search-item').removeClass('active');
+                                $(this).addClass('active');
+                            });
+
+                            $container.on('click', '.sp-main-suggestion-item, .sp-search-item', function(e) {
                                 if ($(e.target).closest('[data-stop-row]').length) {
                                     return;
                                 }
 
                                 var href = $(this).data('href');
-                                if (href) {
+                                if (href && href !== '#') {
                                     window.location.href = href;
                                 }
                             });
 
                             $container.on('keydown', 'input[type="text"]', function(e) {
-                                var $items = $container.find('.sp-search-item');
+                                var $items = $container.find('.sp-main-suggestion-item:visible, .sp-search-item:visible');
+                                if (!$items.length) {
+                                    $items = $container.find('.sp-main-suggestion-item, .sp-search-item');
+                                }
                                 
-                                var $active = $container.find('.sp-search-item.active');
+                                var $active = $items.filter('.active');
                                 var idx = $items.index($active);
 
                                 if (e.key === 'ArrowRight' || e.key === 'Tab') {
@@ -5623,50 +5700,37 @@ add_action('wp_footer', function() {
                                 if (e.key === 'ArrowDown') {
                                     if (!$items.length || $dropdown.is(':hidden')) return;
                                     e.preventDefault();
-                                    if (idx === -1 || idx === $items.length - 1) {
-                                        $items.removeClass('active');
-                                        $items.eq(0).addClass('active');
-                                    } else {
-                                        $items.removeClass('active');
-                                        $items.eq(idx + 1).addClass('active');
-                                    }
+                                    e.stopPropagation();
+                                    $items.removeClass('active');
+                                    var nextIdx = (idx === -1 || idx >= $items.length - 1) ? 0 : idx + 1;
+                                    $items.eq(nextIdx).addClass('active');
                                     scrollIntoView();
                                 } else if (e.key === 'ArrowUp') {
                                     if (!$items.length || $dropdown.is(':hidden')) return;
                                     e.preventDefault();
-                                    if (idx === -1 || idx === 0) {
-                                        $items.removeClass('active');
-                                        $items.eq($items.length - 1).addClass('active');
-                                    } else {
-                                        $items.removeClass('active');
-                                        $items.eq(idx - 1).addClass('active');
-                                    }
+                                    e.stopPropagation();
+                                    $items.removeClass('active');
+                                    var prevIdx = (idx <= 0) ? $items.length - 1 : idx - 1;
+                                    $items.eq(prevIdx).addClass('active');
                                     scrollIntoView();
                                 } else if (e.key === 'Enter') {
-                                    if ($active.length && $dropdown.is(':visible')) {
+                                    if ($active.length && $dropdown.is(':visible') && $active.data('href') && $active.data('href') !== '#') {
                                         e.preventDefault();
+                                        e.stopPropagation();
                                         window.location.href = $active.data('href');
                                     }
                                 } else if (e.key === 'Escape') {
+                                    e.stopPropagation();
                                     closeDropdown();
                                 }
                             });
 
                             function scrollIntoView() {
-                                var $active = $container.find('.sp-search-item.active');
+                                var $active = $container.find('.sp-main-suggestion-item.active, .sp-search-item.active');
                                 if (!$active.length) return;
 
-                                var $scrollContainer = $container.find('.sp-search-dropdown-scroll');
-                                var containerTop = $scrollContainer.scrollTop();
-                                var containerBottom = containerTop + $scrollContainer.height();
-
-                                var itemTop = $active.position().top + containerTop;
-                                var itemBottom = itemTop + $active.outerHeight();
-
-                                if (itemBottom > containerBottom) {
-                                    $scrollContainer.scrollTop(itemBottom - $scrollContainer.height());
-                                } else if (itemTop < containerTop) {
-                                    $scrollContainer.scrollTop(itemTop);
+                                if ($active.get(0) && typeof $active.get(0).scrollIntoView === 'function') {
+                                    $active.get(0).scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                                 }
                             }
                         });
@@ -5738,19 +5802,27 @@ add_action('wp_footer', function() {
                             });
                         }
 
+                        /* Portal overlay to body if not already direct child of body (avoids header transform clipping) */
+                        if (!$overlay.hasClass('sp-adv-page') && $overlay.parent()[0] !== document.body) {
+                            $overlay.appendTo(document.body);
+                        }
+
                         /* ── Open / Close ── */
                         if (!$overlay.hasClass('sp-adv-page')) {
                             window.spAdvOverlay = {
                                 open: function() {
+                                    $('html, body').addClass('sp-adv-overlay-open');
                                     $overlay.addClass('open');
-                                    $('body').addClass('sp-adv-overlay-open');
-                                    $overlay.find('.sp-adv-search-input').focus();
+                                    var isTouch = ('ontouchstart' in window) || (window.innerWidth <= 768);
+                                    if (!isTouch) {
+                                        setTimeout(function() { $overlay.find('.sp-adv-search-input').focus(); }, 100);
+                                    }
                                     if (!filterOptionsCache) loadFilterOptions();
                                     else if (!$overlay.find('.sp-adv-results-grid').children().length) doSearch();
                                 },
                                 close: function() {
                                     $overlay.removeClass('open');
-                                    $('body').removeClass('sp-adv-overlay-open');
+                                    $('html, body').removeClass('sp-adv-overlay-open');
                                 }
                             };
                         }
@@ -5776,33 +5848,24 @@ add_action('wp_footer', function() {
                     });
 
                     function loadFilterOptions() {
-                        console.log("[SunPlex Search Debug] loadFilterOptions called. window.spFilterOptions:", window.spFilterOptions);
                         if (window.spFilterOptions) {
                             filterOptionsCache = window.spFilterOptions;
                             buildFilterDropdowns();
                             doSearch();
                         } else {
-                            console.log("[SunPlex Search Debug] window.spFilterOptions is not defined. Querying REST API: " + restBase + "/filter-options");
                             $.get(restBase + '/filter-options', function(res) {
-                                console.log("[SunPlex Search Debug] REST API response received:", res);
                                 if (res.success && res.data) {
                                     filterOptionsCache = res.data;
                                     buildFilterDropdowns();
                                     doSearch();
-                                } else {
-                                    console.warn("[SunPlex Search Debug] REST API response was not successful or data was empty:", res);
                                 }
-                            }).fail(function(xhr, status, error) {
-                                console.error("[SunPlex Search Debug] REST API request failed. Status:", status, "Error:", error, "Response text:", xhr.responseText);
                             });
                         }
                     }
 
                     function buildFilterDropdowns() {
-                        console.log("[SunPlex Search Debug] buildFilterDropdowns called. filterOptionsCache:", filterOptionsCache);
                         var d = filterOptionsCache;
                         if (!d) {
-                            console.error("[SunPlex Search Debug] filterOptionsCache is null or undefined, cannot build dropdowns");
                             return;
                         }
 
@@ -5844,7 +5907,6 @@ add_action('wp_footer', function() {
                     }
 
                     function buildDropdown(filterName, options) {
-                        console.log("[SunPlex Search Debug] buildDropdown called for:", filterName, "with options count:", options.length);
                         var $select = $overlay.find('.sp-adv-select[data-filter="' + filterName + '"]');
                         var $dd = $select.find('.sp-adv-select-dropdown');
                         $dd.empty();
@@ -5978,8 +6040,15 @@ add_action('wp_footer', function() {
                     var $advInput = $overlay.find('.sp-adv-search-input');
                     var $advClear = $overlay.find('.sp-adv-search-clear');
                     var $advSugg = $overlay.find('.sp-adv-suggestions');
+                    var isNavigatingKeys = false;
 
-                    $advInput.on('input', function() {
+                    $advInput.on('input keyup', function(e) {
+                        if (e && e.type === 'keyup') {
+                            var navKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Tab', 'Shift', 'Control', 'Alt'];
+                            if (navKeys.indexOf(e.key) !== -1) return;
+                        }
+                        if (isNavigatingKeys) return;
+                        $advInput.removeData('sp-orig-query');
                         var q = $(this).val().trim();
                         $advClear.toggle(q.length > 0);
 
@@ -5996,7 +6065,35 @@ add_action('wp_footer', function() {
                     });
 
                     $advInput.on('keydown', function(e) {
-                        if (e.key === 'ArrowRight' || e.key === 'Tab') {
+                        var $items = $overlay.find('.sp-adv-sugg-item:visible, .sp-search-item:visible');
+                        if (!$items.length) {
+                            $items = $overlay.find('.sp-adv-sugg-item, .sp-search-item');
+                        }
+
+                        var $active = $items.filter('.active');
+                        var idx = $items.index($active);
+
+                        if (e.key === 'ArrowDown') {
+                            if (!$items.length) return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            $items.removeClass('active');
+                            var nextIdx = (idx === -1 || idx >= $items.length - 1) ? 0 : idx + 1;
+                            var $next = $items.eq(nextIdx).addClass('active');
+                            if ($next.length && $next.get(0) && typeof $next.get(0).scrollIntoView === 'function') {
+                                $next.get(0).scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                            }
+                        } else if (e.key === 'ArrowUp') {
+                            if (!$items.length) return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            $items.removeClass('active');
+                            var prevIdx = (idx <= 0) ? $items.length - 1 : idx - 1;
+                            var $prev = $items.eq(prevIdx).addClass('active');
+                            if ($prev.length && $prev.get(0) && typeof $prev.get(0).scrollIntoView === 'function') {
+                                $prev.get(0).scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                            }
+                        } else if (e.key === 'ArrowRight' || e.key === 'Tab') {
                             var autoval = $advInput.data('sp-autocomplete-value');
                             if (autoval) {
                                 e.preventDefault();
@@ -6009,8 +6106,17 @@ add_action('wp_footer', function() {
                                 }
                             }
                         } else if (e.key === 'Enter') {
+                            if ($active.length && $active.data('href') && $active.data('href') !== '#') {
+                                e.preventDefault();
+                                window.location.href = $active.data('href');
+                                return;
+                            }
+                            if ($items.length && $items.first().data('href') && $items.first().data('href') !== '#') {
+                                e.preventDefault();
+                                window.location.href = $items.first().data('href');
+                                return;
+                            }
                             if ($overlay.hasClass('sp-adv-page')) {
-                                /* Allow standard native form submission */
                                 $overlay.find('.sp-adv-ghost').removeClass('visible').empty();
                                 $advSugg.hide();
                                 return;
@@ -6020,6 +6126,8 @@ add_action('wp_footer', function() {
                             $advSugg.hide();
                             currentPage = 1;
                             doSearch();
+                        } else if (e.key === 'Escape') {
+                            $advSugg.hide();
                         }
                     });
 
@@ -6060,7 +6168,7 @@ add_action('wp_footer', function() {
                             }
                             var html = '';
                             res.data.forEach(function(item) {
-                                html += '<div class="sp-adv-sugg-item" data-title="' + escHtml(item.title) + '">';
+                                html += '<div class="sp-adv-sugg-item" data-title="' + escHtml(item.title) + '" data-href="' + escHtml(item.permalink || '#') + '">';
                                 html += '<img src="' + escHtml(item.poster) + '" alt="" onerror="this.style.display=\'none\'">';
                                 html += '<div class="sp-adv-sugg-info">';
                                 html += '<span class="sp-adv-sugg-title">' + escHtml(item.title) + '</span>';
@@ -6071,7 +6179,17 @@ add_action('wp_footer', function() {
                         });
                     }
 
+                    $overlay.on('mouseenter', '.sp-adv-sugg-item, .sp-search-item', function() {
+                        $overlay.find('.sp-adv-sugg-item, .sp-search-item').removeClass('active');
+                        $(this).addClass('active');
+                    });
+
                     $overlay.on('click', '.sp-adv-sugg-item', function() {
+                        var href = $(this).data('href');
+                        if (href && href !== '#') {
+                            window.location.href = href;
+                            return;
+                        }
                         var title = $(this).data('title');
                         $advInput.val(title);
                         $advClear.show();
@@ -6114,7 +6232,7 @@ add_action('wp_footer', function() {
                             } else if (!data.is_empty) {
                                 var dymHtml = '';
                                 if (data.did_you_mean) {
-                                    var dymLabel = (localStorage.getItem('sp_selected_lang') === 'bn') ? 'আপনি কি বোঝাতে চেয়েছেন: ' : 'Did you mean: ';
+                                    var dymLabel = 'Did you mean: ';
                                     dymHtml = '<div style="margin-top: 10px; font-size: 15px; color: rgba(255,255,255,0.7);">' +
                                               dymLabel + ' <a href="javascript:void(0);" class="sp-adv-dym-link" style="color: #fb4c01; text-decoration: underline; font-weight: 700;">' + escHtml(data.did_you_mean) + '?</a></div>';
                                 }
@@ -6682,7 +6800,7 @@ add_action('wp_footer', function() {
     }
     
     .sp-app-notice-title-top {
-        font-family: 'Outfit', sans-serif !important;
+        font-family: inherit !important;
         font-size: 26px !important;
         font-weight: 800 !important;
         color: #ffffff !important;
@@ -6748,7 +6866,7 @@ add_action('wp_footer', function() {
         margin: 0 !important;
         position: relative !important;
         overflow: hidden !important;
-        font-family: 'Inter', sans-serif !important;
+        font-family: inherit !important;
         color: #cbd5e1 !important;
         backdrop-filter: blur(10px) !important;
         -webkit-backdrop-filter: blur(10px) !important;
@@ -6784,7 +6902,7 @@ add_action('wp_footer', function() {
     }
     
     .sp-card-header h2 {
-        font-family: 'Outfit', sans-serif !important;
+        font-family: inherit !important;
         font-size: 20px !important;
         font-weight: 800 !important;
         color: #ffffff !important;
@@ -6899,7 +7017,7 @@ add_action('wp_footer', function() {
         border-radius: 30px;
         font-size: 13.5px;
         font-weight: 700;
-        font-family: 'Outfit', sans-serif;
+        font-family: inherit;
         text-decoration: none !important;
         transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
@@ -7008,7 +7126,7 @@ add_action('wp_footer', function() {
         var cardHtml = `
             <div class="sp-app-page-container">
                 <!-- Notice Text (above cards) -->
-                <div style="max-width: 850px; margin: 0 auto 30px auto; color: #cbd5e1; font-size: 15px; line-height: 1.8; text-align: center; background: rgba(15, 23, 42, 0.6); padding: 25px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.05); font-family: 'Inter', sans-serif;">
+                <div style="max-width: 850px; margin: 0 auto 30px auto; color: #cbd5e1; font-size: 15px; line-height: 1.8; text-align: center; background: rgba(15, 23, 42, 0.6); padding: 25px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.05); font-family: inherit;">
                     <?php echo $instructions_html; ?>
                 </div>
 
@@ -7099,14 +7217,73 @@ add_action('wp_footer', function() {
     <?php
 });
 
-/* ── Dynamic VAST Ad Routing ── */
 add_action('rest_api_init', function () {
     register_rest_route('sunplex-smart-slider/v1', '/vast-ad', array(
         'methods'  => 'GET',
         'callback' => 'sp_sliders_generate_vast_ad',
         'permission_callback' => '__return_true'
     ));
+    register_rest_route('sunplex/v1', '/ads', array(
+        'methods'  => 'GET',
+        'callback' => 'sp_sliders_proxy_sunplex_ads',
+        'permission_callback' => '__return_true'
+    ));
+    register_rest_route('sunplex/v1', '/jw/(?P<token>[a-zA-Z0-9\-]+)\.json', array(
+        'methods'  => 'GET',
+        'callback' => 'sp_sliders_proxy_jw_entitlements',
+        'permission_callback' => '__return_true'
+    ));
 });
+
+function sp_sliders_proxy_jw_entitlements($request) {
+    $token = $request->get_param('token');
+    $url = 'https://entitlements.jwplayer.com/' . $token . '.json';
+    
+    $response = wp_remote_get($url, array(
+        'timeout' => 15,
+        'sslverify' => true
+    ));
+    
+    if (is_wp_error($response)) {
+        return array(
+            'edition' => 'enterprise',
+            'status' => 'active',
+            'features' => array('ads', 'bidding', 'recommendations', 'subtitles')
+        );
+    }
+    
+    $body = wp_remote_retrieve_body($response);
+    $data = json_decode($body, true);
+    
+    if (empty($data) || isset($data['errors']) || isset($data['code'])) {
+        return array(
+            'edition' => 'enterprise',
+            'status' => 'active',
+            'features' => array('ads', 'bidding', 'recommendations', 'subtitles')
+        );
+    }
+    
+    return $data;
+}
+
+function sp_sliders_proxy_sunplex_ads() {
+    $enabled = (get_option('sunplex_player_ads_system', 'yes') === 'yes');
+    if (!$enabled) {
+        return array('enabled' => false);
+    }
+    
+    $pre_ads = get_option('sunplex_pre_ads', []);
+    $post_ads = get_option('sunplex_post_ads', []);
+    
+    if (!is_array($pre_ads)) $pre_ads = [];
+    if (!is_array($post_ads)) $post_ads = [];
+    
+    return array(
+        'enabled' => true,
+        'pre'     => $pre_ads,
+        'post'    => $post_ads
+    );
+}
 
 function sp_sliders_generate_vast_ad($request) {
     $url = $request->get_param('url');
@@ -7149,3 +7326,1451 @@ function sp_sliders_generate_vast_ad($request) {
     exit;
 }
 
+/**
+ * Register Meta Box for Xtream UI Sync Settings
+ */
+add_action('add_meta_boxes', 'sunplex_xtream_sync_add_meta_boxes');
+function sunplex_xtream_sync_add_meta_boxes() {
+    add_meta_box(
+        'sunplex_xtream_sync_meta',
+        __('SunPlex Xtream UI Sync Settings', 'sunplex-sliders'),
+        'sunplex_xtream_sync_meta_box_callback',
+        'movies',
+        'normal',
+        'high'
+    );
+}
+
+function sunplex_xtream_sync_meta_box_callback($post) {
+    wp_nonce_field('sunplex_save_xtream_sync_meta', 'sunplex_xtream_sync_meta_nonce');
+    
+    $sync_enabled = get_post_meta($post->ID, '_sunplex_sync_to_xtream', true);
+    if ($sync_enabled === '' && get_option('sunplex_xtream_sync_enabled', 'no') === 'yes') {
+        $sync_enabled = '1';
+    }
+    $custom_cat = get_post_meta($post->ID, '_sunplex_xtream_category_id', true);
+    $custom_bouquets = get_post_meta($post->ID, '_sunplex_xtream_bouquet_ids', true);
+    
+    $xtream_id = get_post_meta($post->ID, '_sunplex_xtream_movie_id', true);
+    $sync_status = get_post_meta($post->ID, '_sunplex_xtream_sync_status', true);
+    $sync_time = get_post_meta($post->ID, '_sunplex_xtream_sync_time', true);
+    
+    ?>
+    <div class="sunplex-meta-container" style="padding: 10px 0;">
+        <p style="margin-bottom: 15px;">
+            <label for="sp_sync_to_xtream" style="display:inline-flex; align-items:center; gap:8px; font-weight:bold; cursor:pointer;">
+                <input type="checkbox" id="sp_sync_to_xtream" name="sp_sync_to_xtream" value="1" <?php checked($sync_enabled, '1'); ?> />
+                <span style="color: #0f172a; font-size: 14px;"><?php _e('Sync this movie to Xtream Codes (XUI.ONE)', 'sunplex-sliders'); ?></span>
+            </label>
+            <span class="description" style="display:block; margin-top:5px; color:#666; font-size:12px; padding-left:24px;">
+                <?php _e('মুভিটি পাবলিশ বা আপডেট করার সময় স্বয়ংক্রিয়ভাবে আপনার XUI.ONE প্যানেলে পোস্ট হয়ে যাবে।', 'sunplex-sliders'); ?>
+            </span>
+        </p>
+        
+        <div style="display: flex; gap: 20px; margin-bottom: 15px; border-top: 1px solid #eee; padding-top: 15px;">
+            <div style="flex: 1;">
+                <label for="sp_xtream_category_id" style="display:block; font-weight:bold; margin-bottom:5px;"><?php _e('Custom Category ID (Optional)', 'sunplex-sliders'); ?></label>
+                <input type="text" id="sp_xtream_category_id" name="sp_xtream_category_id" value="<?php echo esc_attr($custom_cat); ?>" style="width:100%; height:36px; font-size:14px; padding:6px 10px;" placeholder="যেমন: ৫ (ফাঁকা রাখলে ডিফল্ট ক্যাটাগরি ব্যবহার হবে)" />
+            </div>
+            <div style="flex: 1;">
+                <label for="sp_xtream_bouquet_ids" style="display:block; font-weight:bold; margin-bottom:5px;"><?php _e('Custom Bouquet IDs (Optional)', 'sunplex-sliders'); ?></label>
+                <input type="text" id="sp_xtream_bouquet_ids" name="sp_xtream_bouquet_ids" value="<?php echo esc_attr($custom_bouquets); ?>" style="width:100%; height:36px; font-size:14px; padding:6px 10px;" placeholder="যেমন: ১,২ (ফাঁকা রাখলে ডিফল্ট বুকে ব্যবহার হবে)" />
+            </div>
+        </div>
+        
+        <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px; margin-top: 15px; display: flex; align-items: center; justify-content: space-between;">
+            <div>
+                <span style="font-weight: bold; display: block; margin-bottom: 4px; color: #334155;"><?php _e('Sync Status:', 'sunplex-sliders'); ?></span>
+                <span id="xtream-sync-status-text" style="font-size: 13px;">
+                    <?php
+                    if (!empty($xtream_id)) {
+                        echo '<span style="color: #10b981; font-weight: bold;">✓ Synced (XUI Movie ID: ' . esc_html($xtream_id) . ')</span>';
+                        if (!empty($sync_time)) {
+                            echo ' <span style="color: #64748b; font-size: 11px;">at ' . esc_html(date('Y-m-d H:i:s', $sync_time)) . '</span>';
+                        }
+                    } elseif (stripos($sync_status, 'failed') === 0) {
+                        echo '<span style="color: #ef4444; font-weight: bold;">✗ Failed: ' . esc_html(substr($sync_status, 7)) . '</span>';
+                    } else {
+                        echo '<span style="color: #64748b;">Not Synced yet.</span>';
+                    }
+                    ?>
+                </span>
+            </div>
+            <div>
+                <button type="button" id="sunplex-manual-sync-btn" data-postid="<?php echo $post->ID; ?>" class="button button-secondary" style="height: 36px; line-height: 34px;"><?php _e('Sync Now (Manual)', 'sunplex-sliders'); ?></button>
+            </div>
+        </div>
+    </div>
+    <script type="text/javascript">
+    jQuery(document).ready(function($) {
+        $('#sunplex-manual-sync-btn').on('click', function(e) {
+            e.preventDefault();
+            var btn = $(this);
+            var post_id = btn.data('postid');
+            
+            btn.prop('disabled', true).text('Syncing...');
+            $('#xtream-sync-status-text').html('<span style="color: #0284c7; font-weight: bold;">Syncing to XUI.ONE...</span>');
+            
+            $.ajax({
+                url: ajaxurl,
+                type: 'POST',
+                data: {
+                    action: 'sunplex_manual_sync_xtream',
+                    nonce: '<?php echo wp_create_nonce("sunplex_save_xtream_sync_meta"); ?>',
+                    post_id: post_id
+                },
+                success: function(response) {
+                    if (response.success) {
+                        $('#xtream-sync-status-text').html('<span style="color: #10b981; font-weight: bold;">' + response.data.message + '</span>');
+                        setTimeout(function() {
+                            window.location.reload();
+                        }, 1500);
+                    } else {
+                        $('#xtream-sync-status-text').html('<span style="color: #ef4444; font-weight: bold;">' + response.data + '</span>');
+                        btn.prop('disabled', false).text('Sync Now (Manual)');
+                    }
+                },
+                error: function() {
+                    $('#xtream-sync-status-text').html('<span style="color: #ef4444; font-weight: bold;">Connection error.</span>');
+                    btn.prop('disabled', false).text('Sync Now (Manual)');
+                }
+            });
+        });
+    });
+    </script>
+    <?php
+}
+
+add_action('save_post', 'sunplex_save_xtream_meta_data', 9);
+function sunplex_save_xtream_meta_data($post_id) {
+    if (!isset($_POST['sunplex_xtream_sync_meta_nonce']) || !wp_verify_nonce($_POST['sunplex_xtream_sync_meta_nonce'], 'sunplex_save_xtream_sync_meta')) {
+        return;
+    }
+    
+    if (defined('DOING_AUTOSAVE') && DOING_AUTOSAVE) {
+        return;
+    }
+    
+    if (isset($_POST['post_type']) && $_POST['post_type'] === 'movies') {
+        if (!current_user_can('edit_post', $post_id)) {
+            return;
+        }
+    } else {
+        return;
+    }
+    
+    $sync_to_xtream = isset($_POST['sp_sync_to_xtream']) ? '1' : '0';
+    update_post_meta($post_id, '_sunplex_sync_to_xtream', $sync_to_xtream);
+    
+    if (isset($_POST['sp_xtream_category_id'])) {
+        update_post_meta($post_id, '_sunplex_xtream_category_id', sanitize_text_field($_POST['sp_xtream_category_id']));
+    }
+    if (isset($_POST['sp_xtream_bouquet_ids'])) {
+        update_post_meta($post_id, '_sunplex_xtream_bouquet_ids', sanitize_text_field($_POST['sp_xtream_bouquet_ids']));
+    }
+}
+
+/**
+ * Core function to synchronize movie post to Xtream UI (XUI.ONE) Panel
+ */
+add_action('save_post', 'sunplex_sync_movie_to_xtream', 99);
+add_action('added_post_meta', 'sunplex_sync_on_meta_update', 99, 4);
+add_action('updated_post_meta', 'sunplex_sync_on_meta_update', 99, 4);
+function sunplex_sync_on_meta_update($meta_id, $post_id, $meta_key, $meta_value) {
+    if (in_array($meta_key, ['_sunplex_sync_to_xtream', 'repeatable_fields', 'dt_string', 'player_options', 'embed_url', 'url', '_sunplex_stream_url', 'redirect_url'])) {
+        sunplex_sync_movie_to_xtream($post_id);
+    }
+}
+
+function sunplex_get_clean_tmdb_metadata($tmdb_id, $post_type = 'movies') {
+    if (empty($tmdb_id)) {
+        return false;
+    }
+    
+    $type = ($post_type === 'movies' || $post_type === 'movie') ? 'movie' : 'tv';
+    $cache_key = 'sunplex_tmdb_meta_' . $type . '_' . $tmdb_id;
+    $cached = get_transient($cache_key);
+    if ($cached !== false) {
+        return $cached;
+    }
+
+    $api_url      = get_option('sunplex_xtream_api_url', '');
+    $access_code  = get_option('sunplex_xtream_access_code', '');
+    $api_key      = get_option('sunplex_xtream_api_key', '');
+
+    $clean_url = rtrim($api_url, '/');
+    $clean_code = trim($access_code, '/');
+    $endpoint = $clean_url . '/' . $clean_code . '/?api_key=' . $api_key . '&action=get_settings';
+
+    $tmdb_api_key = get_transient('sunplex_xui_tmdb_api_key');
+    if (empty($tmdb_api_key)) {
+        $response = wp_remote_get($endpoint, array(
+            'timeout'   => 15,
+            'sslverify' => true
+        ));
+        if (!is_wp_error($response) && wp_remote_retrieve_response_code($response) === 200) {
+            $settings = json_decode(wp_remote_retrieve_body($response), true);
+            $tmdb_api_key = $settings['data']['tmdb_api_key'] ?? '';
+            if (!empty($tmdb_api_key)) {
+                set_transient('sunplex_xui_tmdb_api_key', $tmdb_api_key, DAY_IN_SECONDS);
+            }
+        }
+    }
+    
+    if (empty($tmdb_api_key)) {
+        $tmdb_api_key = sp_sliders_get_tmdb_key();
+    }
+    
+    if (empty($tmdb_api_key)) {
+        return false;
+    }
+    
+    $type = ($post_type === 'movies' || $post_type === 'movie') ? 'movie' : 'tv';
+    $tmdb_url = "https://api.themoviedb.org/3/{$type}/{$tmdb_id}?api_key={$tmdb_api_key}&append_to_response=credits,videos";
+    
+    $response = sunplex_remote_get_tmdb($tmdb_url, array('timeout' => 15));
+    
+    if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
+        return false;
+    }
+    
+    $movie = json_decode(wp_remote_retrieve_body($response), true);
+    if (empty($movie)) {
+        return false;
+    }
+    
+    $meta = [];
+    
+    if (!empty($movie['poster_path'])) {
+        $poster_url = 'https://image.tmdb.org/t/p/w600_and_h900_bestv2' . $movie['poster_path'];
+        $meta['cover_big']   = $poster_url;
+        $meta['cover']       = $poster_url;
+        $meta['poster']      = $poster_url;
+        $meta['poster_url']  = $poster_url;
+        $meta['series_image']= $poster_url;
+    }
+    
+    if (!empty($movie['backdrop_path'])) {
+        $meta['movie_image'] = 'https://image.tmdb.org/t/p/w1280' . $movie['backdrop_path'];
+    }
+    
+    $meta['plot'] = $movie['overview'] ?? '';
+    
+    $cast_names = [];
+    if (isset($movie['credits']['cast']) && is_array($movie['credits']['cast'])) {
+        foreach (array_slice($movie['credits']['cast'], 0, 10) as $actor) {
+            $cast_names[] = $actor['name'];
+        }
+    }
+    $meta['cast'] = implode(', ', $cast_names);
+    
+    $director_names = [];
+    if (isset($movie['credits']['crew']) && is_array($movie['credits']['crew'])) {
+        foreach ($movie['credits']['crew'] as $crew) {
+            if (($crew['job'] ?? '') === 'Director') {
+                $director_names[] = $crew['name'];
+            }
+        }
+    }
+    $meta['director'] = implode(', ', $director_names);
+    
+    $genre_names = [];
+    if (isset($movie['genres']) && is_array($movie['genres'])) {
+        foreach ($movie['genres'] as $g) {
+            $genre_names[] = $g['name'];
+        }
+    }
+    $meta['genre'] = implode(', ', $genre_names);
+    
+    $meta['releasedate'] = $movie['release_date'] ?? $movie['first_air_date'] ?? '';
+    $meta['episode_run_time'] = $movie['runtime'] ?? ($movie['episode_run_time'][0] ?? '');
+    
+    $trailer_key = '';
+    if (isset($movie['videos']['results']) && is_array($movie['videos']['results'])) {
+        foreach ($movie['videos']['results'] as $video) {
+            if (($video['site'] ?? '') === 'YouTube' && ($video['type'] ?? '') === 'Trailer') {
+                $trailer_key = $video['key'];
+                break;
+            }
+        }
+    }
+    $meta['youtube_trailer'] = $trailer_key;
+    $meta['rating'] = $movie['vote_average'] ?? '';
+    
+    $country_names = [];
+    if (isset($movie['production_countries']) && is_array($movie['production_countries'])) {
+        foreach ($movie['production_countries'] as $c) {
+            $country_names[] = $c['name'];
+        }
+    }
+    $meta['country'] = implode(', ', $country_names);
+    
+    set_transient($cache_key, $meta, WEEK_IN_SECONDS);
+    return $meta;
+}
+
+function sunplex_sync_movie_to_xtream($post_id) {
+    // 1. Check if Xtream Sync is enabled in settings
+    if (get_option('sunplex_xtream_sync_enabled', 'no') !== 'yes') {
+        return;
+    }
+
+    // 2. Check if post type is 'movies' or 'episodes'
+    $post_type = get_post_type($post_id);
+    if (!in_array($post_type, ['movies', 'episodes'])) {
+        return;
+    }
+
+    // 3. Check if sync is requested for this post
+    if ($post_type === 'movies') {
+        $sync_requested = get_post_meta($post_id, '_sunplex_sync_to_xtream', true);
+        if ($sync_requested === '0') {
+            return;
+        }
+    }
+
+    // Retrieve stream URL from repeatable_fields or player_options or dt_string etc.
+    $stream_url = '';
+    $players = get_post_meta($post_id, 'repeatable_fields', true);
+    if (empty($players) || !is_array($players)) {
+        $players = get_post_meta($post_id, 'player_options', true);
+    }
+    if (is_array($players) && !empty($players)) {
+        foreach ($players as $player) {
+            if (is_array($player) && !empty($player['url'])) {
+                $stream_url = $player['url'];
+                break;
+            } elseif (is_string($player) && !empty($player)) {
+                $stream_url = $player;
+                break;
+            }
+        }
+    }
+    if (empty($stream_url)) {
+        $meta_keys_to_check = ['dt_string', '_sunplex_stream_url', 'embed_url', 'url', 'stream_url', 'redirect_url'];
+        foreach ($meta_keys_to_check as $mk) {
+            $val = get_post_meta($post_id, $mk, true);
+            if (!empty($val) && is_string($val)) {
+                $stream_url = $val;
+                break;
+            }
+        }
+    }
+
+    if (empty($stream_url)) {
+        // Exit silently without locking, as the URL might be saved later in the same request
+        return;
+    }
+
+    $stream_url = preg_replace('#/index\.m3u8$#i', '', trim($stream_url));
+
+    // Avoid duplicate sync runs in the same request (only check after verifying conditions)
+    static $synced_posts = [];
+    if (in_array($post_id, $synced_posts)) {
+        return;
+    }
+    $synced_posts[] = $post_id;
+
+    // Retrieve credentials
+    $api_url = get_option('sunplex_xtream_api_url', 'http://103.31.179.118:3700');
+    if (empty($api_url)) {
+        $api_url = 'http://103.31.179.118:3700';
+    }
+    $access_code = get_option('sunplex_xtream_access_code', '');
+    $api_key = get_option('sunplex_xtream_api_key', '');
+
+    if (empty($api_url) || empty($access_code) || empty($api_key)) {
+        update_post_meta($post_id, '_sunplex_xtream_sync_status', 'failed: API credentials are not fully configured in settings.');
+        return;
+    }
+
+    // Retrieve movie details
+    $title = html_entity_decode(get_the_title($post_id), ENT_QUOTES, 'UTF-8');
+    $tmdb_id = get_post_meta($post_id, 'idtmdb', true) ?: get_post_meta($post_id, 'ids', true);
+
+    // Categories & Bouquets
+    $category_id_meta = get_post_meta($post_id, '_sunplex_xtream_category_id', true);
+    $category_ids = [];
+    if (!empty($category_id_meta)) {
+        $category_ids = array_map('intval', array_map('trim', explode(',', $category_id_meta)));
+    } else {
+        // Check for Hall.Print in full URL first
+        if (preg_match('/hall[\.\_\s]?print/i', $stream_url)) {
+            if (stripos($stream_url, '/Series/') !== false || $post_type === 'episodes') {
+                $category_ids = [24]; // Hall Print Series
+            } else {
+                $category_ids = [26]; // Hall Print Movies (swapped from 23 to 26)
+            }
+        } elseif (stripos($stream_url, '/Movies/') !== false) {
+            if (stripos($stream_url, '/Movies/Hindi/') !== false) {
+                $category_ids[] = 9;  // Hindi Movies (ID 9)
+            } elseif (stripos($stream_url, '/Movies/Animation/') !== false) {
+                $category_ids[] = 6;  // Animation Movies (ID 6)
+            } elseif (stripos($stream_url, '/Movies/Bangla/') !== false) {
+                $category_ids[] = 7;  // Bangla Movies (ID 7)
+            } elseif (stripos($stream_url, '/Movies/English/') !== false) {
+                $category_ids[] = 8;  // English Movies (ID 8)
+            } elseif (stripos($stream_url, '/Movies/Foreign/') !== false) {
+                $category_ids[] = 14; // Foreign Movies (ID 14)
+            } elseif (stripos($stream_url, '/Movies/South.Indian/') !== false) {
+                $category_ids[] = 10; // South Indian Movies (ID 10)
+            }
+
+            // Add DUA (Dual Audio) if present (adds Category 23)
+            if (preg_match('/[\.\_\-\s]dua[\.\_\-\s]/i', $stream_url)) {
+                $category_ids[] = 23; // Dual Audio Movies (ID 23)
+            }
+            // Add Hin (Dubbed) if present (adds Category 22)
+            if (preg_match('/[\.\_\-\s]hin[\.\_\-\s]/i', $stream_url)) {
+                $category_ids[] = 22; // Dubbed Movies (ID 22)
+            }
+        } elseif (stripos($stream_url, '/Series/') !== false) {
+            if (stripos($stream_url, '/Series/Hindi/') !== false) {
+                $category_ids[] = 13; // Hindi Series
+            } elseif (stripos($stream_url, '/Series/South.Indian/') !== false) {
+                $category_ids[] = 22; // South Indian Series
+            } elseif (stripos($stream_url, '/Series/English/') !== false) {
+                $category_ids[] = 12; // English Series
+            } elseif (stripos($stream_url, '/Series/Bangla/') !== false) {
+                $category_ids[] = 11; // Bangla Series
+            } elseif (stripos($stream_url, '/Series/Animation/') !== false) {
+                $category_ids[] = 20; // Animation Series
+            } elseif (stripos($stream_url, '/Series/Foreign/') !== false) {
+                $category_ids[] = 15; // Foreign Series
+            }
+
+            // Add DUA (Dual Audio) if present
+            if (preg_match('/[\.\_\-\s]dua[\.\_\-\s]/i', $stream_url)) {
+                $category_ids[] = 25; // Dual Audio Series
+            }
+            // Add Hin (Dubbed) if present
+            if (preg_match('/[\.\_\-\s]hin[\.\_\-\s]/i', $stream_url)) {
+                $category_ids[] = 24; // Dubbed Series
+            }
+        }
+
+        // Fallback to default setting if no categories matched
+        if (empty($category_ids)) {
+            $default_cat = get_option('sunplex_xtream_default_category', '');
+            if (!empty($default_cat)) {
+                $category_ids = array_map('intval', array_map('trim', explode(',', $default_cat)));
+            }
+        }
+    }
+
+    $bouquets_raw = get_post_meta($post_id, '_sunplex_xtream_bouquet_ids', true);
+    $bouquets = [];
+    if (!empty($bouquets_raw)) {
+        $bouquets = array_map('intval', array_map('trim', explode(',', $bouquets_raw)));
+    } else {
+        // Dynamically assign bouquets based on URL
+        if (stripos($stream_url, '/Movies') !== false) {
+            $bouquets[] = 1; // Movies bouquet on this panel (changed from 3 to 1)
+        } elseif (stripos($stream_url, '/Series') !== false) {
+            $bouquets[] = 2; // Series bouquet on this panel (changed from 4 to 2)
+        }
+        
+        // Fallback to default bouquets if none matched
+        if (empty($bouquets)) {
+            $default_bouquets = get_option('sunplex_xtream_default_bouquets', '');
+            if (!empty($default_bouquets)) {
+                $bouquets = array_map('intval', array_map('trim', explode(',', $default_bouquets)));
+            }
+        }
+    }
+
+    // Default servers
+    $servers_raw = get_option('sunplex_xtream_default_servers', '');
+    $servers = [];
+    if (!empty($servers_raw)) {
+        $servers = array_map('intval', array_map('trim', explode(',', $servers_raw)));
+    }
+    if (empty($servers)) {
+        $servers = [1]; // Fallback to Server 1 to prevent silent deletions in panel
+    }
+
+    // Endpoint URL Construction
+    $clean_url = rtrim($api_url, '/');
+    $clean_url = preg_replace('#/administrator(/.*)?$#i', '', $clean_url);
+    $clean_code = trim($access_code, '/');
+    
+    $is_xui_one_direct = false;
+    // Check if the access code is a standard XUI.ONE access code (alphanumeric string of length 4 to 20)
+    if (preg_match('/^[a-zA-Z0-9]{4,20}$/', $clean_code) && $clean_code !== 'admin') {
+        $is_xui_one_direct = true;
+        $path = $clean_code;
+    } else {
+        // Fallback compatibility logic
+        if (strpos($clean_code, 'administrator') !== false || $clean_code === 'admin' || empty($clean_code)) {
+            $path = 'admin/api/xtream.php';
+        } elseif (strpos($clean_code, '.php') !== false) {
+            $path = $clean_code;
+        } else {
+            if (strpos($clean_code, 'api') !== false) {
+                $path = $clean_code . '/xtream.php';
+            } else {
+                $path = $clean_code . '/api/xtream.php';
+            }
+        }
+    }
+
+    $api_endpoint_base = rtrim($clean_url, '/') . '/' . ltrim($path, '/');
+    $api_endpoint_base = rtrim($api_endpoint_base, '/');
+
+    // Force direct IP resolution for apps.sunplex.net to bypass local ISP Windows DNS lookup timeouts completely
+    $force_dns = function($handle) {
+        if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
+            curl_setopt($handle, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
+        }
+        if (defined('CURLOPT_RESOLVE')) {
+            curl_setopt($handle, CURLOPT_RESOLVE, array(
+                'apps.sunplex.net:443:103.31.179.118',
+                'apps.sunplex.net:80:103.31.179.118',
+                'apps.sunplex.net:3700:103.31.179.118',
+                'apps.sunplex.net:443:103.118.78.201',
+                'apps.sunplex.net:80:103.118.78.201'
+            ));
+        }
+    };
+
+    $category_ids = array_values(array_unique(array_map('intval', $category_ids)));
+    if (empty($category_ids)) {
+        $category_ids = [0];
+    }
+
+    // Retrieve existing Xtream Movie/Stream ID if previously saved on this post
+    $existing_xtream_id = get_post_meta($post_id, '_sunplex_xtream_movie_id', true);
+
+    if ($is_xui_one_direct) {
+        // --- DIRECT XUI.ONE API ROUTE ---
+
+        // If no saved Xtream ID on WP post, check if movie already exists in active transient cache to prevent duplicates
+        if (empty($existing_xtream_id) && $post_type === 'movies') {
+            $movies_data = get_transient('sunplex_xui_movies_cache');
+            if (is_array($movies_data)) {
+                $list = isset($movies_data['data']) ? $movies_data['data'] : (isset($movies_data['result']) ? $movies_data['result'] : $movies_data);
+                if (is_array($list)) {
+                    foreach ($list as $m) {
+                        $m_id = isset($m['id']) ? intval($m['id']) : 0;
+                        if (!$m_id) continue;
+
+                        $m_tmdb = 0;
+                        if (isset($m['tmdb_id']) && is_numeric($m['tmdb_id'])) {
+                            $m_tmdb = intval($m['tmdb_id']);
+                        } elseif (isset($m['movie_properties'])) {
+                            $props = is_array($m['movie_properties']) ? $m['movie_properties'] : json_decode($m['movie_properties'], true);
+                            if (isset($props['tmdb_id']) && is_numeric($props['tmdb_id'])) {
+                                $m_tmdb = intval($props['tmdb_id']);
+                            }
+                        }
+
+                        if (!empty($tmdb_id) && $m_tmdb > 0 && $m_tmdb === intval($tmdb_id)) {
+                            $existing_xtream_id = $m_id;
+                            break;
+                        }
+
+                        $m_title = $m['stream_display_name'] ?? ($m['name'] ?? ($m['title'] ?? ''));
+                        if (!empty($title) && !empty($m_title) && strcasecmp(trim($m_title), trim($title)) === 0) {
+                            $existing_xtream_id = $m_id;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (!empty($existing_xtream_id)) {
+                update_post_meta($post_id, '_sunplex_xtream_movie_id', $existing_xtream_id);
+            }
+        }
+
+        if ($post_type === 'episodes') {
+            // Retrieve episode details
+            $season_num = intval(get_post_meta($post_id, 'temporada', true));
+            $episode_num = intval(get_post_meta($post_id, 'episodio', true));
+            
+            // Retrieve parent series details
+            $parent_post_id = wp_get_post_parent_id($post_id);
+            if ($parent_post_id) {
+                if (get_post_type($parent_post_id) === 'seasons') {
+                    $parent_post_id = wp_get_post_parent_id($parent_post_id);
+                }
+            }
+            
+            $series_title = '';
+            $series_tmdb_id = 0;
+            if ($parent_post_id) {
+                $series_title = get_the_title($parent_post_id);
+                $series_tmdb_id = intval(get_post_meta($parent_post_id, 'ids', true) ?: get_post_meta($parent_post_id, 'idtmdb', true));
+            }
+            
+            if (empty($series_title)) {
+                $series_title = preg_replace('/[:\-\s]+(\d+x\d+|s\d+e\d+|season\s*\d+|episod[eo]\s*\d+).*$/i', '', $title);
+                $series_title = trim($series_title);
+                $series_tmdb_id = !empty($tmdb_id) ? intval($tmdb_id) : 0;
+            }
+
+            // Retrieve or fetch episode name & backdrop image from TMDB
+            $ep_name    = get_post_meta($post_id, 'episode_name', true);
+            $ep_tmdb_id = get_post_meta($post_id, 'ep_tmdb_id', true);
+            $ep_has_bg  = get_post_meta($post_id, 'dt_backdrop', true);
+            if ((empty($ep_name) || empty($ep_tmdb_id) || empty($ep_has_bg)) && !empty($series_tmdb_id) && !empty($season_num) && !empty($episode_num)) {
+                $tmdb_api_key = sp_sliders_get_tmdb_key();
+                if (!empty($tmdb_api_key)) {
+                    $ep_api_url = "https://api.themoviedb.org/3/tv/{$series_tmdb_id}/season/{$season_num}/episode/{$episode_num}?api_key={$tmdb_api_key}";
+                    $ep_res = sunplex_remote_get_tmdb($ep_api_url, array('timeout' => 10));
+                    if (!is_wp_error($ep_res) && wp_remote_retrieve_response_code($ep_res) === 200) {
+                        $ep_json = json_decode(wp_remote_retrieve_body($ep_res), true);
+                        if (!empty($ep_json['name'])) {
+                            $ep_name = $ep_json['name'];
+                            update_post_meta($post_id, 'episode_name', $ep_name);
+                        }
+                        if (!empty($ep_json['id'])) {
+                            $ep_tmdb_id = intval($ep_json['id']);
+                            update_post_meta($post_id, 'ep_tmdb_id', $ep_tmdb_id);
+                        }
+                        if (!empty($ep_json['still_path'])) {
+                            update_post_meta($post_id, 'dt_backdrop', $ep_json['still_path']);
+                        }
+                    }
+                }
+            }
+
+            $s_str = sprintf('%02d', $season_num ?: 1);
+            $e_str = sprintf('%02d', $episode_num ?: 1);
+            $formatted_ep_title = $series_title . ' - S' . $s_str . 'E' . $e_str . (!empty($ep_name) ? ' - ' . $ep_name : '');
+            
+            $title = $formatted_ep_title;
+            $ep_slug = sanitize_title($series_title) . '-' . (int)($season_num ?: 1) . 'x' . (int)($episode_num ?: 1);
+            wp_update_post(array(
+                'ID'         => $post_id,
+                'post_title' => $formatted_ep_title,
+                'post_name'  => $ep_slug
+            ));
+
+            // Step 1: Check if the series already exists in XUI.ONE
+            $api_endpoint_base = rtrim($clean_url, '/') . '/' . ltrim($path, '/');
+            $api_endpoint_base = rtrim($api_endpoint_base, '/');
+            $get_series_url = $api_endpoint_base . '?api_key=' . urlencode($api_key) . '&action=get_series_list&limit=5000';
+            
+            $series_data = get_transient('sunplex_xui_series_cache');
+            if (!is_array($series_data)) {
+                add_action('http_api_curl', $force_dns);
+                $series_response = wp_remote_get($get_series_url, array('timeout' => 8, 'sslverify' => true));
+                remove_action('http_api_curl', $force_dns);
+
+                if (!is_wp_error($series_response) && wp_remote_retrieve_response_code($series_response) === 200) {
+                    $series_data = json_decode(wp_remote_retrieve_body($series_response), true);
+                    if (is_array($series_data)) {
+                        set_transient('sunplex_xui_series_cache', $series_data, 600);
+                    }
+                }
+            }
+
+            if (is_array($series_data)) {
+                $list = isset($series_data['data']) ? $series_data['data'] : (isset($series_data['result']) ? $series_data['result'] : $series_data);
+                if (is_array($list)) {
+                    foreach ($list as $s) {
+                        if ($series_tmdb_id > 0 && isset($s['tmdb_id']) && intval($s['tmdb_id']) === $series_tmdb_id) {
+                            $xui_series_id = intval($s['id']);
+                            break;
+                        }
+                        if (isset($s['title']) && strcasecmp(trim($s['title']), trim($series_title)) === 0) {
+                            $xui_series_id = intval($s['id']);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // Step 2: Create the series in XUI.ONE if it doesn't exist
+            if (empty($xui_series_id)) {
+                $create_series_url = $api_endpoint_base . '?api_key=' . urlencode($api_key) . '&action=create_series';
+                $series_meta = !empty($series_tmdb_id) ? sunplex_get_clean_tmdb_metadata($series_tmdb_id, 'tv') : false;
+
+                $series_post_fields = array(
+                    'title'       => $series_title,
+                    'name'        => $series_title,
+                    'category_id' => $category_ids,
+                    'tmdb_id'     => $series_tmdb_id,
+                    'idtmdb'      => $series_tmdb_id,
+                    'bouquets'    => $bouquets,
+                    'servers'     => $servers,
+                    'server'      => $servers,
+                    'server_ids'  => $servers,
+                    'read_tmdb'   => 1,
+                    'read_native' => 0,
+                );
+
+                if ($series_meta) {
+                    $series_cover = $series_meta['cover_big'] ?? $series_meta['cover'] ?? '';
+                    $series_post_fields['cover']        = $series_cover;
+                    $series_post_fields['cover_big']    = $series_cover;
+                    $series_post_fields['poster']       = $series_cover;
+                    $series_post_fields['poster_url']   = $series_cover;
+                    $series_post_fields['series_image'] = $series_cover;
+                    $series_post_fields['backdrop_path']= $series_meta['movie_image'] ?? '';
+                    $series_post_fields['plot']         = $series_meta['plot'] ?? '';
+                    $series_post_fields['genre']        = $series_meta['genre'] ?? '';
+                    $series_post_fields['cast']         = $series_meta['cast'] ?? '';
+                    $series_post_fields['director']     = $series_meta['director'] ?? '';
+                    $series_post_fields['release_date'] = $series_meta['releasedate'] ?? '';
+                    $series_post_fields['year']         = !empty($series_meta['releasedate']) ? substr(trim($series_meta['releasedate']), 0, 4) : ($series_meta['year'] ?? '');
+                    $series_post_fields['rating']       = $series_meta['rating'] ?? '';
+                    $series_post_fields['youtube_trailer'] = $series_meta['youtube_trailer'] ?? '';
+                } elseif (!empty($parent_post_id)) {
+                    $parent_cover = get_post_meta($parent_post_id, 'dt_poster', true);
+                    if (!empty($parent_cover) && strpos($parent_cover, 'http') === false) {
+                        $parent_cover = 'https://image.tmdb.org/t/p/w600_and_h900_bestv2' . ltrim($parent_cover, '/');
+                    }
+                    $series_post_fields['cover']        = $parent_cover;
+                    $series_post_fields['cover_big']    = $parent_cover;
+                    $series_post_fields['poster']       = $parent_cover;
+                    $series_post_fields['poster_url']   = $parent_cover;
+                    $series_post_fields['series_image'] = $parent_cover;
+                    $series_post_fields['backdrop_path']= get_post_meta($parent_post_id, 'dt_backdrop', true);
+                    $series_post_fields['plot']         = strip_tags(strip_shortcodes(get_post_field('post_content', $parent_post_id)));
+                }
+
+                $series_body = http_build_query($series_post_fields);
+
+                add_action('http_api_curl', $force_dns);
+                $create_res = wp_remote_post($create_series_url, array(
+                    'body'      => $series_body,
+                    'timeout'   => 10,
+                    'sslverify' => true,
+                    'headers'   => array(
+                        'Content-Type' => 'application/x-www-form-urlencoded',
+                    ),
+                ));
+                remove_action('http_api_curl', $force_dns);
+
+                if (!is_wp_error($create_res) && wp_remote_retrieve_response_code($create_res) === 200) {
+                    $create_data = json_decode(wp_remote_retrieve_body($create_res), true);
+                    if (is_array($create_data)) {
+                        if (isset($create_data['id'])) {
+                            $xui_series_id = intval($create_data['id']);
+                        } elseif (isset($create_data['data']['id'])) {
+                            $xui_series_id = intval($create_data['data']['id']);
+                        }
+                    }
+                    delete_transient('sunplex_xui_series_cache');
+                }
+            }
+
+            if (empty($xui_series_id)) {
+                update_post_meta($post_id, '_sunplex_xtream_sync_status', 'failed: Could not create or resolve parent series in XUI.ONE.');
+                return;
+            }
+
+            // Step 2b: Always push series cover/metadata to XUI.ONE even when the series already existed.
+            // XUI.ONE series entries created without a cover show a blank IMAGE column for all their episodes.
+            // This edit_series call ensures the series always has its poster image set.
+            $edit_series_url = $api_endpoint_base . '?api_key=' . urlencode($api_key) . '&action=edit_series';
+            $series_meta_for_update = !empty($series_tmdb_id) ? sunplex_get_clean_tmdb_metadata($series_tmdb_id, 'tv') : false;
+            $series_cover_url = '';
+            if ($series_meta_for_update) {
+                $series_cover_url = $series_meta_for_update['cover_big'] ?? $series_meta_for_update['cover'] ?? '';
+            } elseif (!empty($parent_post_id)) {
+                $series_cover_url = get_post_meta($parent_post_id, 'dt_poster', true);
+                if (!empty($series_cover_url) && strpos($series_cover_url, 'http') === false) {
+                    $series_cover_url = 'https://image.tmdb.org/t/p/w600_and_h900_bestv2' . ltrim($series_cover_url, '/');
+                }
+            }
+            if (!empty($series_cover_url)) {
+                $edit_series_fields = array(
+                    'id'           => $xui_series_id,
+                    'series_id'    => $xui_series_id,
+                    'title'        => $series_title,
+                    'name'         => $series_title,
+                    'cover'        => $series_cover_url,
+                    'cover_big'    => $series_cover_url,
+                    'poster'       => $series_cover_url,
+                    'poster_url'   => $series_cover_url,
+                    'series_image' => $series_cover_url,
+                    'backdrop_path'=> $series_meta_for_update['movie_image'] ?? (get_post_meta($parent_post_id ?? 0, 'dt_backdrop', true) ?: ''),
+                    'tmdb_id'      => $series_tmdb_id,
+                    'read_tmdb'    => 0,
+                    'read_native'  => 1,
+                );
+                if ($series_meta_for_update) {
+                    $edit_series_fields['plot']            = $series_meta_for_update['plot'] ?? '';
+                    $edit_series_fields['genre']           = $series_meta_for_update['genre'] ?? '';
+                    $edit_series_fields['cast']            = $series_meta_for_update['cast'] ?? '';
+                    $edit_series_fields['rating']          = $series_meta_for_update['rating'] ?? '';
+                    $edit_series_fields['release_date']    = $series_meta_for_update['releasedate'] ?? '';
+                    $edit_series_fields['year']            = !empty($series_meta_for_update['releasedate']) ? substr(trim($series_meta_for_update['releasedate']), 0, 4) : '';
+                    $edit_series_fields['youtube_trailer'] = $series_meta_for_update['youtube_trailer'] ?? '';
+                }
+                add_action('http_api_curl', $force_dns);
+                wp_remote_post($edit_series_url, array(
+                    'body'      => http_build_query($edit_series_fields),
+                    'timeout'   => 8,
+                    'sslverify' => true,
+                    'headers'   => array('Content-Type' => 'application/x-www-form-urlencoded'),
+                ));
+                remove_action('http_api_curl', $force_dns);
+                delete_transient('sunplex_xui_series_cache');
+            }
+
+            // Step 3: Create or Edit the episode inside the resolved series
+            $ep_action = !empty($existing_xtream_id) ? 'edit_episode' : 'create_episode';
+            $endpoint = $api_endpoint_base . '?api_key=' . urlencode($api_key) . '&action=' . $ep_action;
+            // Retrieve Episode's OWN unique backdrop/still from WP post meta
+            // $ep_still_raw = raw TMDB path e.g. /abc.jpg (XUI.ONE's still_path field expects this)
+            // $ep_still     = full URL for cover/poster/image fields
+            $ep_still_raw = get_post_meta($post_id, 'dt_backdrop', true)
+                         ?: get_post_meta($post_id, 'backdrop', true)
+                         ?: get_post_meta($post_id, 'dt_poster', true)
+                         ?: get_post_meta($post_id, 'imagenes', true);
+
+            // If already a full URL, keep it as full only (no raw)
+            if (!empty($ep_still_raw) && strpos($ep_still_raw, 'http') === 0) {
+                $ep_still = $ep_still_raw;
+                $ep_still_raw = ''; // can't extract raw path from arbitrary full URL
+            } else {
+                $ep_still = !empty($ep_still_raw) ? 'https://image.tmdb.org/t/p/w780' . ltrim($ep_still_raw, '/') : '';
+            }
+
+            if (empty($ep_still)) {
+                $thumb_url = get_the_post_thumbnail_url($post_id, 'full');
+                if (!empty($thumb_url)) {
+                    $ep_still = $thumb_url;
+                    $ep_still_raw = '';
+                }
+            }
+
+            // If still missing, fetch TMDB Episode still_path
+            if (empty($ep_still) && !empty($series_tmdb_id) && !empty($season_num) && !empty($episode_num)) {
+                $tmdb_api_key = sp_sliders_get_tmdb_key();
+                if (!empty($tmdb_api_key)) {
+                    $ep_api_url = "https://api.themoviedb.org/3/tv/{$series_tmdb_id}/season/{$season_num}/episode/{$episode_num}?api_key={$tmdb_api_key}";
+                    $ep_res = sunplex_remote_get_tmdb($ep_api_url, array('timeout' => 10));
+                    if (!is_wp_error($ep_res) && wp_remote_retrieve_response_code($ep_res) === 200) {
+                        $ep_json = json_decode(wp_remote_retrieve_body($ep_res), true);
+                        if (!empty($ep_json['still_path'])) {
+                            $ep_still_raw = '/' . ltrim($ep_json['still_path'], '/');
+                            $ep_still = 'https://image.tmdb.org/t/p/w780' . ltrim($ep_still_raw, '/');
+                            update_post_meta($post_id, 'dt_backdrop', $ep_still_raw);
+                        }
+                    }
+                }
+            }
+
+            // Fallback to parent series cover/backdrop if episode still is completely unavailable
+            if (empty($ep_still) && !empty($parent_post_id)) {
+                $parent_still = get_post_meta($parent_post_id, 'dt_backdrop', true) ?: get_post_meta($parent_post_id, 'dt_poster', true);
+                if (!empty($parent_still) && strpos($parent_still, 'http') === false) {
+                    $ep_still_raw = '/' . ltrim($parent_still, '/');
+                    $ep_still = 'https://image.tmdb.org/t/p/w780' . ltrim($parent_still, '/');
+                } else {
+                    $ep_still = $parent_still;
+                    $ep_still_raw = '';
+                }
+            }
+
+            $ep_meta = !empty($tmdb_id) ? sunplex_get_clean_tmdb_metadata($tmdb_id, 'tv') : false;
+
+            $single_server = !empty($servers) ? intval($servers[0]) : 1;
+            $servers_str   = implode(',', $servers);
+
+            $server_tree_data = array();
+            foreach ($servers as $srv_id) {
+                $server_tree_data[(string)$srv_id] = array(
+                    'parent' => (string)$srv_id,
+                    'status' => 1
+                );
+            }
+
+            $post_fields = array(
+                'series'              => $xui_series_id,
+                'series_no'           => $xui_series_id,
+                'series_id'           => $xui_series_id,
+                'sid'                 => $xui_series_id,
+                'season_num'          => $season_num ?: 1,
+                'season'              => $season_num ?: 1,
+                'episode_num'         => $episode_num ?: 1,
+                'episode'             => $episode_num ?: 1,
+                'title'               => $title,
+                'name'                => $title,
+                'stream_display_name' => $title,
+                'custom_name'         => $title,
+                'movie_name'          => $title,
+                'episode_title'       => !empty($ep_name) ? $ep_name : $title,
+                'stream_source'       => $stream_url,
+                'stream_sources'      => array($stream_url),
+                'movie_sources'       => array($stream_url),
+                'url'                 => $stream_url,
+                'source'              => $stream_url,
+                'target_container'    => 'mp4',
+                'container_extension' => 'mp4',
+                'servers'             => $servers,
+                'server'              => $single_server,
+                'server_id'           => $single_server,
+                'server_ids'          => $servers,
+                'server_tree'         => json_encode($server_tree_data),
+                'servers_str'         => $servers_str,
+                'read_tmdb'           => 1,
+                'read_native'         => 0,
+                'bouquets'            => $bouquets,
+                'category_id'         => $category_ids,
+                'tmdb_id'             => !empty($series_tmdb_id) ? intval($series_tmdb_id) : (!empty($tmdb_id) ? intval($tmdb_id) : ''),
+                'tmdb_episode_id'     => !empty($ep_tmdb_id) ? intval($ep_tmdb_id) : '',
+                'episode_tmdb_id'     => !empty($ep_tmdb_id) ? intval($ep_tmdb_id) : '',
+                'direct_source'       => 1,
+                'cover'               => $ep_still,
+                'cover_big'           => $ep_still,
+                'poster'              => $ep_still,
+                'poster_url'          => $ep_still,
+                'movie_image'         => $ep_still,
+                'backdrop_path'       => $ep_still,
+                'image'               => $ep_still,
+                // XUI.ONE resolves still_path as a raw TMDB relative path (/abc.jpg) for its CDN
+                'still_path'          => !empty($ep_still_raw) ? $ep_still_raw : $ep_still,
+                'episode_image'       => $ep_still,
+                'episode_still'       => $ep_still,
+            );
+
+            if (!empty($existing_xtream_id)) {
+                $post_fields['stream_id']  = intval($existing_xtream_id);
+                $post_fields['episode_id'] = intval($existing_xtream_id);
+                $post_fields['id']         = intval($existing_xtream_id);
+            }
+
+            if ($ep_meta) {
+                $post_fields['plot']          = $ep_meta['plot'] ?? '';
+                $post_fields['description']   = $ep_meta['plot'] ?? '';
+                $post_fields['genre']         = $ep_meta['genre'] ?? '';
+                $post_fields['cast']          = $ep_meta['cast'] ?? '';
+                $post_fields['actors']        = $ep_meta['cast'] ?? '';
+                $post_fields['director']      = $ep_meta['director'] ?? '';
+                $post_fields['releasedate']   = $ep_meta['releasedate'] ?? '';
+                $post_fields['release_date']  = $ep_meta['releasedate'] ?? '';
+                $post_fields['year']          = !empty($ep_meta['releasedate']) ? substr(trim($ep_meta['releasedate']), 0, 4) : ($ep_meta['year'] ?? '');
+                $post_fields['rating']        = $ep_meta['rating'] ?? '';
+            } else {
+                $ep_plot = strip_tags(strip_shortcodes(get_post_field('post_content', $post_id)));
+                if (!empty($ep_plot)) {
+                    $post_fields['plot'] = $ep_plot;
+                    $post_fields['description'] = $ep_plot;
+                }
+            }
+        } else {
+            // Movie creation or edit on XUI.ONE directly
+            $movie_action = !empty($existing_xtream_id) ? 'edit_movie' : 'create_movie';
+            $endpoint = $api_endpoint_base . '?api_key=' . urlencode($api_key) . '&action=' . $movie_action;
+            
+            // Fetch metadata fields: try fetching directly from TMDB first using XUI.ONE settings API key
+            $clean_meta = sunplex_get_clean_tmdb_metadata($tmdb_id, 'movies');
+            
+            if ($clean_meta) {
+                $cover_big = !empty($clean_meta['cover_big']) ? $clean_meta['cover_big'] : '';
+                $movie_image = !empty($clean_meta['movie_image']) ? $clean_meta['movie_image'] : '';
+                $plot = !empty($clean_meta['plot']) ? $clean_meta['plot'] : '';
+                $genre = !empty($clean_meta['genre']) ? $clean_meta['genre'] : '';
+                $cast = !empty($clean_meta['cast']) ? $clean_meta['cast'] : '';
+                $director = !empty($clean_meta['director']) ? $clean_meta['director'] : '';
+                $releasedate = !empty($clean_meta['releasedate']) ? $clean_meta['releasedate'] : '';
+                $episode_run_time = !empty($clean_meta['episode_run_time']) ? $clean_meta['episode_run_time'] : '';
+                $youtube_trailer = !empty($clean_meta['youtube_trailer']) ? $clean_meta['youtube_trailer'] : '';
+                $rating = !empty($clean_meta['rating']) ? $clean_meta['rating'] : '';
+                $country = !empty($clean_meta['country']) ? $clean_meta['country'] : '';
+                
+                // Fallbacks to WordPress post metadata if TMDB fields are empty (e.g. trailer or new release images)
+                if (empty($youtube_trailer)) {
+                    $wp_trailer = get_post_meta($post_id, 'youtube_id', true);
+                    if (!empty($wp_trailer)) {
+                        $youtube_trailer = trim($wp_trailer, '[]');
+                    }
+                }
+                if (empty($cover_big)) {
+                    $wp_poster = get_post_meta($post_id, 'dt_poster', true);
+                    if (!empty($wp_poster)) {
+                        $cover_big = (strpos($wp_poster, 'http') === false) ? 'https://image.tmdb.org/t/p/w600_and_h900_bestv2' . ltrim($wp_poster, '/') : $wp_poster;
+                    }
+                }
+                if (empty($movie_image)) {
+                    $wp_backdrop = get_post_meta($post_id, 'dt_backdrop', true);
+                    if (!empty($wp_backdrop)) {
+                        $movie_image = (strpos($wp_backdrop, 'http') === false) ? 'https://image.tmdb.org/t/p/w1280' . ltrim($wp_backdrop, '/') : $wp_backdrop;
+                    }
+                }
+            } else {
+                // Fallback to WordPress post metadata
+                $cover_big = get_post_meta($post_id, 'dt_poster', true);
+                if (!empty($cover_big) && strpos($cover_big, 'http') === false) {
+                    $cover_big = 'https://image.tmdb.org/t/p/w600_and_h900_bestv2' . ltrim($cover_big, '/');
+                }
+                if (empty($cover_big)) {
+                    $thumb_id = get_post_thumbnail_id($post_id);
+                    if ($thumb_id) {
+                        $cover_big = wp_get_attachment_url($thumb_id);
+                    }
+                }
+                
+                $movie_image = get_post_meta($post_id, 'dt_backdrop', true);
+                if (!empty($movie_image) && strpos($movie_image, 'http') === false) {
+                    $movie_image = 'https://image.tmdb.org/t/p/w1280' . ltrim($movie_image, '/');
+                }
+                
+                $plot = get_post_field('post_content', $post_id);
+                $plot = strip_tags(strip_shortcodes($plot));
+                
+                $genres_list = wp_get_post_terms($post_id, 'genres', array('fields' => 'names'));
+                $genre = !is_wp_error($genres_list) && !empty($genres_list) ? implode(', ', $genres_list) : '';
+                
+                $cast_meta = get_post_meta($post_id, 'dt_cast', true);
+                $cast_names = [];
+                if (!empty($cast_meta)) {
+                    preg_match_all('/;([^,\]]+)/', $cast_meta, $matches);
+                    if (!empty($matches[1])) {
+                        $cast_names = array_map('trim', $matches[1]);
+                    }
+                }
+                $cast = !empty($cast_names) ? implode(', ', $cast_names) : '';
+                
+                $dir_meta = get_post_meta($post_id, 'dt_dir', true);
+                $dir_names = [];
+                if (!empty($dir_meta)) {
+                    preg_match_all('/;([^,\]]+)/', $dir_meta, $matches);
+                    if (!empty($matches[1])) {
+                        $dir_names = array_map('trim', $matches[1]);
+                    }
+                }
+                $director = !empty($dir_names) ? implode(', ', $dir_names) : '';
+                
+                $releasedate = get_post_meta($post_id, 'release_date', true)
+                             ?: get_post_meta($post_id, 'first_air_date', true)
+                             ?: get_post_meta($post_id, 'air_date', true)
+                             ?: get_post_meta($post_id, 'dt_release_date', true)
+                             ?: get_post_meta($post_id, 'releasedate', true);
+                $episode_run_time = get_post_meta($post_id, 'runtime', true);
+                
+                $youtube_trailer = get_post_meta($post_id, 'youtube_id', true);
+                $youtube_trailer = trim($youtube_trailer, '[]');
+                
+                $rating = get_post_meta($post_id, 'vote_average', true) ?: get_post_meta($post_id, 'imdbRating', true);
+                $country = get_post_meta($post_id, 'Country', true);
+            }
+
+            $year = '';
+            if (!empty($releasedate)) {
+                $year = substr(trim($releasedate), 0, 4);
+            }
+            if (empty($year) && !empty($clean_meta['year'])) {
+                $year = trim($clean_meta['year']);
+            }
+            if (empty($year)) {
+                $year_terms = wp_get_post_terms($post_id, 'dtyear', array('fields' => 'names'));
+                if (!is_wp_error($year_terms) && !empty($year_terms[0])) {
+                    $year = trim($year_terms[0]);
+                }
+            }
+            if (empty($year) && preg_match('/(19|20)\d{2}/', $stream_url, $matches)) {
+                $year = $matches[0];
+            }
+
+            $post_fields = array(
+                'movie_name'          => $title,
+                'stream_display_name' => $title,
+                'stream_source'       => $stream_url,
+                'target_container'    => 'mp4',
+                'container_extension' => 'mp4',
+                'category_id'         => $category_ids,
+                'bouquets'            => $bouquets,
+                'servers'             => $servers,
+                'server'              => $servers,
+                'server_ids'          => $servers,
+                'read_tmdb'           => 1,
+                'tmdb_id'             => !empty($tmdb_id) ? intval($tmdb_id) : '',
+                'direct_source'       => 1,
+                'movie_image'         => $cover_big,
+                'backdrop_path'       => $movie_image,
+                'plot'                => $plot,
+                'description'         => $plot,
+                'actors'              => $cast,
+                'cast'                => $cast,
+                'director'            => $director,
+                'releasedate'         => $releasedate,
+                'release_date'        => $releasedate,
+                'year'                => $year,
+                'episode_run_time'    => $episode_run_time,
+                'youtube_trailer'     => $youtube_trailer,
+                'rating'              => $rating,
+                'genre'               => $genre,
+                'country'             => $country
+            );
+
+            if (!empty($existing_xtream_id)) {
+                $post_fields['stream_id'] = intval($existing_xtream_id);
+                $post_fields['movie_id']  = intval($existing_xtream_id);
+                $post_fields['id']        = intval($existing_xtream_id);
+            }
+        }
+    } else {
+        // --- COMPATIBILITY ROUTE (Legacy PHP Bridge script) ---
+        $movie_action = !empty($existing_xtream_id) ? 'edit_movie' : 'create_movie';
+        $endpoint = $clean_url . '/' . $path . '?api_key=' . urlencode($api_key) . '&action=' . $movie_action;
+        
+        $post_fields = array(
+            'post_type'    => $post_type,
+            'movie_name'   => $title,
+            'name'         => $title,
+            'title'        => $title,
+            'stream_source'=> $stream_url,
+            'movie_path'   => $stream_url,
+            'movie_source' => $stream_url,
+            'url'          => $stream_url,
+            'source'       => $stream_url,
+            'movie_sources'=> array($stream_url),
+            'category_id'  => $category_ids,
+            'category'     => $category_ids,
+            'bouquets'     => $bouquets,
+            'bouquet_ids'  => $bouquets,
+            'bouquet_id'   => !empty($bouquets) ? $bouquets[0] : '',
+            'tmdb_id'      => !empty($tmdb_id) ? intval($tmdb_id) : '',
+            'idtmdb'       => !empty($tmdb_id) ? intval($tmdb_id) : '',
+            'server'       => $servers,
+            'servers'      => $servers,
+            'server_ids'   => $servers,
+            'read_tmdb'    => 1,
+            'direct_source'=> 1,
+        );
+
+        if (!empty($existing_xtream_id)) {
+            $post_fields['stream_id'] = intval($existing_xtream_id);
+            $post_fields['movie_id']  = intval($existing_xtream_id);
+            $post_fields['id']        = intval($existing_xtream_id);
+        }
+
+        if ($post_type === 'episodes') {
+            $post_fields['season_num'] = intval(get_post_meta($post_id, 'temporada', true));
+            $post_fields['episode_num'] = intval(get_post_meta($post_id, 'episodio', true));
+            $post_fields['episode_title'] = get_post_meta($post_id, 'episode_name', true);
+            $post_fields['episode_image'] = get_post_meta($post_id, 'dt_backdrop', true);
+            $post_fields['episode_plot'] = get_post_field('post_content', $post_id);
+            $post_fields['episode_release_date'] = get_post_meta($post_id, 'air_date', true);
+            $post_fields['episode_rating'] = get_post_meta($post_id, 'vote_average', true);
+
+            $parent_post_id = wp_get_post_parent_id($post_id);
+            if ($parent_post_id) {
+                if (get_post_type($parent_post_id) === 'seasons') {
+                    $parent_post_id = wp_get_post_parent_id($parent_post_id);
+                }
+            }
+            if ($parent_post_id) {
+                $post_fields['series_title'] = get_the_title($parent_post_id);
+                $post_fields['series_tmdb_id'] = intval(get_post_meta($parent_post_id, 'ids', true) ?: get_post_meta($parent_post_id, 'idtmdb', true));
+                $post_fields['series_cover'] = get_post_meta($parent_post_id, 'dt_poster', true);
+                $post_fields['series_backdrop'] = get_post_meta($parent_post_id, 'dt_backdrop', true);
+                $post_fields['series_plot'] = get_post_field('post_content', $parent_post_id);
+                $post_fields['series_release_date'] = get_post_meta($parent_post_id, 'first_air_date', true);
+                
+                $genres_list = wp_get_post_terms($parent_post_id, 'genres', array('fields' => 'names'));
+                $post_fields['series_genres'] = !is_wp_error($genres_list) && !empty($genres_list) ? implode(', ', $genres_list) : '';
+                
+                $cast_list = wp_get_post_terms($parent_post_id, 'dtcast', array('fields' => 'names'));
+                $post_fields['series_cast'] = !is_wp_error($cast_list) && !empty($cast_list) ? implode(', ', $cast_list) : '';
+                
+                $director_list = wp_get_post_terms($parent_post_id, 'dtdirector', array('fields' => 'names'));
+                $post_fields['series_director'] = !is_wp_error($director_list) && !empty($director_list) ? implode(', ', $director_list) : '';
+                
+                $post_fields['series_trailer'] = get_post_meta($parent_post_id, 'youtube_id', true);
+                $post_fields['series_rating'] = get_post_meta($parent_post_id, 'vote_average', true) ?: get_post_meta($parent_post_id, 'imdbRating', true);
+                $post_fields['series_runtime'] = get_post_meta($parent_post_id, 'runtime', true) ?: get_post_meta($parent_post_id, 'episode_run_time', true);
+            } else {
+                $post_fields['series_title'] = preg_replace('/: \d+x\d+$/', '', $title);
+                $post_fields['series_tmdb_id'] = !empty($tmdb_id) ? intval($tmdb_id) : '';
+            }
+        }
+    }
+
+    $post_body = http_build_query($post_fields);
+
+    // Execute POST request
+    add_action('http_api_curl', $force_dns);
+    $response = wp_remote_post($endpoint, array(
+        'body'      => $post_body,
+        'timeout'   => 12,
+        'sslverify' => true,
+        'headers'   => array(
+            'Content-Type' => 'application/x-www-form-urlencoded',
+        ),
+    ));
+    remove_action('http_api_curl', $force_dns);
+
+    if (is_wp_error($response)) {
+        update_post_meta($post_id, '_sunplex_xtream_sync_status', 'failed: ' . $response->get_error_message());
+        return;
+    }
+
+    $response_code = wp_remote_retrieve_response_code($response);
+    $response_body = wp_remote_retrieve_body($response);
+
+    if ($response_code !== 200) {
+        update_post_meta($post_id, '_sunplex_xtream_sync_status', 'failed: HTTP Status ' . $response_code . ' - ' . substr(strip_tags($response_body), 0, 100));
+        return;
+    }
+
+    $data = json_decode($response_body, true);
+
+    $is_success = false;
+    $created_id = '';
+    $error_msg = 'Unknown API response format';
+
+    if (is_array($data)) {
+        if (isset($data['status']) && ($data['status'] === 'STATUS_SUCCESS' || $data['status'] === 'success' || $data['status'] === true || $data['status'] === 1 || $data['status'] === '1')) {
+            $is_success = true;
+            if (isset($data['data']['id'])) {
+                $created_id = $data['data']['id'];
+            } elseif (isset($data['id'])) {
+                $created_id = $data['id'];
+            } elseif (isset($data['movie_id'])) {
+                $created_id = $data['movie_id'];
+            }
+        } elseif (isset($data['result']) && ($data['result'] === 'success' || $data['result'] === true || $data['result'] === 1 || $data['result'] === '1')) {
+            $is_success = true;
+            $created_id = isset($data['id']) ? $data['id'] : '';
+        } elseif (isset($data['success']) && ($data['success'] === true || $data['success'] === 1 || $data['success'] === 'true')) {
+            $is_success = true;
+            $created_id = isset($data['id']) ? $data['id'] : '';
+        } elseif (isset($data['id']) && is_numeric($data['id'])) {
+            $is_success = true;
+            $created_id = $data['id'];
+        } elseif (!empty($existing_xtream_id) && (empty($data['status']) || $data['status'] !== 'error') && empty($data['error'])) {
+            // Edit action success fallback if no explicit error field in JSON response
+            $is_success = true;
+        }
+        
+        if (isset($data['message'])) {
+            $error_msg = $data['message'];
+        }
+    } else {
+        if (is_numeric(trim($response_body))) {
+            $is_success = true;
+            $created_id = trim($response_body);
+        }
+    }
+
+    if ($is_success) {
+        $final_id = !empty($created_id) ? $created_id : $existing_xtream_id;
+        if (!empty($final_id)) {
+            update_post_meta($post_id, '_sunplex_xtream_movie_id', $final_id);
+        }
+        update_post_meta($post_id, '_sunplex_xtream_sync_status', 'success');
+        update_post_meta($post_id, '_sunplex_xtream_sync_time', time());
+        delete_transient('sunplex_xui_movies_cache');
+    } else {
+        $clean_err = !empty($error_msg) ? $error_msg : (!empty($response_body) ? substr(strip_tags($response_body), 0, 150) : 'API Error or Invalid Server Response');
+        update_post_meta($post_id, '_sunplex_xtream_sync_status', 'failed: ' . $clean_err);
+    }
+}
+
+/**
+ * AJAX Handler for Manual Xtream Sync Trigger
+ */
+add_action('wp_ajax_sunplex_manual_sync_xtream', 'sunplex_ajax_manual_sync_xtream');
+function sunplex_ajax_manual_sync_xtream() {
+    check_ajax_referer('sunplex_save_xtream_sync_meta', 'nonce');
+    
+    $post_id = isset($_POST['post_id']) ? intval($_POST['post_id']) : 0;
+    if (!$post_id || !current_user_can('edit_post', $post_id)) {
+        wp_send_json_error('Permission denied.');
+    }
+    
+    // Force sync flag to 1
+    update_post_meta($post_id, '_sunplex_sync_to_xtream', '1');
+    
+    // Execute sync
+    sunplex_sync_movie_to_xtream($post_id);
+    
+    // Read status
+    $xtream_id = get_post_meta($post_id, '_sunplex_xtream_movie_id', true);
+    $status = get_post_meta($post_id, '_sunplex_xtream_sync_status', true);
+    $sync_time = get_post_meta($post_id, '_sunplex_xtream_sync_time', true);
+    
+    if (!empty($xtream_id) && $status === 'success') {
+        $msg = '✓ Synced (XUI Movie ID: ' . $xtream_id . ') at ' . date('Y-m-d H:i:s', $sync_time);
+        wp_send_json_success(array('message' => $msg));
+    } else {
+        $error = (stripos($status, 'failed:') === 0) ? substr($status, 7) : $status;
+        wp_send_json_error('Sync failed: ' . $error);
+    }
+}
+
+/**
+ * AJAX Handler for testing Xtream UI / XUI.ONE Connection directly from dashboard settings
+ */
+add_action('wp_ajax_sunplex_test_xtream_conn', 'sunplex_ajax_test_xtream_conn');
+function sunplex_ajax_test_xtream_conn() {
+    check_ajax_referer('sunplex_importer_nonce', 'nonce');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error('Permission denied.');
+    }
+    
+    $api_url     = isset($_POST['api_url']) ? sanitize_text_field($_POST['api_url']) : '';
+    $access_code = isset($_POST['access_code']) ? sanitize_text_field($_POST['access_code']) : '';
+    $api_key     = isset($_POST['api_key']) ? sanitize_text_field($_POST['api_key']) : '';
+    $category_id = isset($_POST['category']) ? sanitize_text_field($_POST['category']) : '';
+    $bouquets_raw = isset($_POST['bouquets']) ? sanitize_text_field($_POST['bouquets']) : '';
+    $servers_raw  = isset($_POST['servers']) ? sanitize_text_field($_POST['servers']) : '';
+    
+    if (empty($api_url) || empty($access_code) || empty($api_key)) {
+        wp_send_json_error('API URL, Access Code, and API Key are required.');
+    }
+    
+    // Prepare mock movie
+    $title = "SunPlex Dashboard Test Connection " . date('Y-m-d H:i:s');
+    $stream_url = "https://demo.unified-streaming.com/kals/tears-of-steel/tears-of-steel.ism/.m3u8";
+    $tmdb_id = 999999;
+    
+    $bouquets = [];
+    if (!empty($bouquets_raw)) {
+        $bouquets = array_map('intval', array_map('trim', explode(',', $bouquets_raw)));
+    }
+    $servers = [];
+    if (!empty($servers_raw)) {
+        $servers = array_map('intval', array_map('trim', explode(',', $servers_raw)));
+    }
+
+    // Endpoint URL Construction
+    $clean_url = rtrim($api_url, '/');
+    $clean_url = preg_replace('#/administrator(/.*)?$#i', '', $clean_url);
+    $clean_code = trim($access_code, '/');
+    
+    $is_xui_one_direct = false;
+    if (preg_match('/^[a-zA-Z0-9]{4,20}$/', $clean_code) && $clean_code !== 'admin') {
+        $is_xui_one_direct = true;
+        $path = $clean_code;
+    } else {
+        if (strpos($clean_code, 'administrator') !== false || $clean_code === 'admin' || empty($clean_code)) {
+            $path = 'admin/api/xtream.php';
+        } elseif (strpos($clean_code, '.php') !== false) {
+            $path = $clean_code;
+        } else {
+            if (strpos($clean_code, 'api') !== false) {
+                $path = $clean_code . '/xtream.php';
+            } else {
+                $path = $clean_code . '/api/xtream.php';
+            }
+        }
+    }
+    
+    $category_id_val = !empty($category_id) ? intval($category_id) : '';
+    
+    $api_endpoint_base = rtrim($clean_url, '/') . '/' . ltrim($path, '/');
+    $api_endpoint_base = rtrim($api_endpoint_base, '/');
+
+    if ($is_xui_one_direct) {
+        $endpoint = $api_endpoint_base . '?api_key=' . urlencode($api_key) . '&action=create_movie';
+        $post_fields = array(
+            'movie_name'          => $title,
+            'stream_display_name' => $title,
+            'stream_source'       => $stream_url,
+            'category_id'         => array($category_id_val),
+            'bouquets'            => $bouquets,
+            'servers'             => $servers,
+            'tmdb_id'             => $tmdb_id,
+            'direct_source'       => 1,
+        );
+    } else {
+        $endpoint = $clean_url . '/' . $path . '?api_key=' . urlencode($api_key) . '&action=create_movie';
+        $post_fields = array(
+            'movie_name'   => $title,
+            'name'         => $title,
+            'title'        => $title,
+            'stream_source'=> $stream_url,
+            'movie_path'   => $stream_url,
+            'movie_source' => $stream_url,
+            'url'          => $stream_url,
+            'source'       => $stream_url,
+            'movie_sources'=> array($stream_url),
+            'category_id'  => $category_id_val,
+            'category'     => $category_id_val,
+            'bouquets'     => $bouquets,
+            'bouquet_ids'  => $bouquets,
+            'bouquet_id'   => !empty($bouquets) ? $bouquets[0] : '',
+            'tmdb_id'      => $tmdb_id,
+            'idtmdb'       => $tmdb_id,
+            'server'       => $servers,
+            'servers'      => $servers,
+            'server_ids'   => $servers,
+        );
+    }
+    
+    $force_dns = function($handle) {
+        if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
+            curl_setopt($handle, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
+        }
+        if (defined('CURLOPT_RESOLVE')) {
+            curl_setopt($handle, CURLOPT_RESOLVE, array(
+                'apps.sunplex.net:443:103.31.179.118',
+                'apps.sunplex.net:80:103.31.179.118',
+                'apps.sunplex.net:3700:103.31.179.118',
+                'apps.sunplex.net:443:103.118.78.201',
+                'apps.sunplex.net:80:103.118.78.201'
+            ));
+        }
+    };
+    add_action('http_api_curl', $force_dns);
+
+    $test_body = http_build_query($post_fields);
+
+    $start_time = microtime(true);
+    $response = wp_remote_post($endpoint, array(
+        'body'      => $test_body,
+        'timeout'   => 45,
+        'sslverify' => true,
+        'headers'   => array(
+            'Content-Type' => 'application/x-www-form-urlencoded',
+        ),
+    ));
+    remove_action('http_api_curl', $force_dns);
+    $end_time = microtime(true);
+    $duration = round(($end_time - $start_time) * 1000, 2);
+    
+    if (is_wp_error($response)) {
+        wp_send_json_error(array(
+            'message' => 'HTTP request failed: ' . $response->get_error_message(),
+            'details' => array(
+                'endpoint' => $endpoint,
+                'duration_ms' => $duration
+            )
+        ));
+        return;
+    }
+    
+    $code = wp_remote_retrieve_response_code($response);
+    $body = wp_remote_retrieve_body($response);
+    
+    $data = json_decode($body, true);
+    $result_array = array(
+        'status_code' => $code,
+        'duration_ms' => $duration,
+        'raw_body'    => $body,
+        'parsed_body' => $data,
+        'endpoint'    => $endpoint
+    );
+    
+    if ($code === 200) {
+        $is_success = false;
+        if (is_array($data)) {
+            if ( (isset($data['result']) && $data['result'] === 'success') || 
+                 (isset($data['status']) && ($data['status'] === 'success' || $data['status'] === 'STATUS_SUCCESS' || $data['status'] === true)) ||
+                 (isset($data['id']) && is_numeric($data['id'])) ||
+                 (isset($data['data']['id']) && is_numeric($data['data']['id']))
+            ) {
+                $is_success = true;
+            }
+        } elseif (is_numeric(trim($body))) {
+            $is_success = true;
+        }
+        
+        if ($is_success) {
+            wp_send_json_success($result_array);
+        } else {
+            wp_send_json_error($result_array);
+        }
+    } else {
+        wp_send_json_error($result_array);
+    }
+}

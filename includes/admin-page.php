@@ -18,42 +18,43 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
             <!-- LEFT: Bulk Movie URL Import (first) -->
             <div class="sunplex-card" style="padding:25px; border-radius:16px; border:1px solid #e2e8f0; background:#ffffff; box-shadow:0 4px 20px rgba(0,0,0,0.02); margin-bottom: 25px;">
-                <h3 style="font-family:'Outfit',sans-serif; font-size:20px; font-weight:700; color:#0f172a; margin:0 0 20px 0; display:flex; align-items:center; gap:8px; border-bottom:1px solid #f1f5f9; padding-bottom:15px;">
+                <h3 style="font-family:inherit; font-size:20px; font-weight:700; color:#0f172a; margin:0 0 20px 0; display:flex; align-items:center; gap:8px; border-bottom:1px solid #f1f5f9; padding-bottom:15px;">
                     <span class="dashicons dashicons-arrow-left-alt" style="color:#fb4c01; font-size:22px; width:22px; height:22px;"></span> 
                     Bulk Movie URL Import
                 </h3>
                 
                 <!-- Quick Movie Link Generator Tool (Now at the Top) -->
                 <div class="movie-link-generator-tool" style="margin-top:15px; margin-bottom:25px;">
-                    <p style="margin:0 0 12px 0; font-size:14px; font-weight:700; color:#fb4c01; display:flex; align-items:center; gap:6px; font-family:'Outfit',sans-serif;">
+                    <p style="margin:0 0 12px 0; font-size:14px; font-weight:700; color:#fb4c01; display:flex; align-items:center; gap:6px; font-family:inherit;">
                         <span class="dashicons dashicons-redo" style="transform:rotate(90deg) scaleY(-1); font-size:16px; width:16px; height:16px;"></span> 
                         Quick Movie Link Generator
                     </p>
                     <div style="background:#ffffff; padding:16px; border-radius:10px; border:1px dashed #cbd5e1; display:flex; flex-direction:column; gap:12px;">
                         <div style="display:grid; grid-template-columns: 2.3fr 1fr; gap:10px;">
-                            <input type="text" id="gen-movie-name" placeholder="Movie Name (e.g. Scream 7)" style="font-size:13px; padding:10px 12px; height:40px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; font-family:'Inter',sans-serif; color:#1e293b; box-sizing:border-box;">
-                            <input type="number" id="gen-movie-year" placeholder="2026" style="font-size:13px; padding:10px 12px; height:40px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; font-family:'Inter',sans-serif; color:#1e293b; box-sizing:border-box;">
+                            <input type="text" id="gen-movie-name" placeholder="Movie Name (e.g. Scream 7)" style="font-size:13px; padding:10px 12px; height:40px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; font-family:inherit; color:#1e293b; box-sizing:border-box;">
+                            <input type="number" id="gen-movie-year" placeholder="2026" style="font-size:13px; padding:10px 12px; height:40px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; font-family:inherit; color:#1e293b; box-sizing:border-box;">
                         </div>
                         <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:10px;">
-                            <select id="gen-movie-lang" style="font-size:13px; height:40px; padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-family:'Inter',sans-serif; color:#1e293b; box-sizing:border-box; cursor:pointer;">
+                            <select id="gen-movie-lang" style="font-size:13px; height:40px; padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-family:inherit; color:#1e293b; box-sizing:border-box; cursor:pointer;">
                                 <option value="English">English</option>
                                 <option value="Hindi">Hindi</option>
                                 <option value="Bangla">Bangla</option>
                                 <option value="South.Indian">South Indian</option>
                                 <option value="Foreign">Foreign</option>
+                                <option value="Others">Others</option>
                             </select>
-                            <select id="gen-movie-audio" style="font-size:13px; height:40px; padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-family:'Inter',sans-serif; color:#1e293b; box-sizing:border-box; cursor:pointer;">
+                            <select id="gen-movie-audio" style="font-size:13px; height:40px; padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-family:inherit; color:#1e293b; box-sizing:border-box; cursor:pointer;">
                                 <option value="single">Single Audio</option>
                                 <option value="dual">Dual Audio</option>
                                 <option value="hindub">Hindi Dubbed</option>
                             </select>
-                            <select id="gen-movie-quality" style="font-size:13px; height:40px; padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-family:'Inter',sans-serif; color:#1e293b; box-sizing:border-box; cursor:pointer;">
+                            <select id="gen-movie-quality" style="font-size:13px; height:40px; padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-family:inherit; color:#1e293b; box-sizing:border-box; cursor:pointer;">
                                 <option value="1080p">1080p</option>
                                 <option value="Hall.Print">Hall.Print</option>
                             </select>
                         </div>
                         <div id="gen-movie-foreign-wrapper" style="display:none; width:100%;">
-                            <select id="gen-movie-foreign-lang" style="width:100%; font-size:13px; height:40px; padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-family:'Inter',sans-serif; color:#1e293b; box-sizing:border-box; cursor:pointer;">
+                            <select id="gen-movie-foreign-lang" style="width:100%; font-size:13px; height:40px; padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-family:inherit; color:#1e293b; box-sizing:border-box; cursor:pointer;">
                                 <option value="African">African Movies</option>
                                 <option value="Arabic">Arabic Movies</option>
                                 <option value="Argentina">Argentina Movies</option>
@@ -94,6 +95,14 @@ if ( ! defined( 'ABSPATH' ) ) exit;
                                 <option value="Vietnamese">Vietnamese Movies</option>
                             </select>
                         </div>
+                        <div id="gen-movie-south-indian-wrapper" style="display:none; width:100%;">
+                            <select id="gen-movie-south-indian-lang" style="width:100%; font-size:13px; height:40px; padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-family:inherit; color:#1e293b; box-sizing:border-box; cursor:pointer;">
+                                <option value="Tamil">Tamil Movies</option>
+                                <option value="Telugu">Telugu Movies</option>
+                                <option value="Malayalam">Malayalam Movies</option>
+                                <option value="Kannada">Kannada Movies</option>
+                            </select>
+                        </div>
                         <button type="button" id="generate-movie-link-btn" class="button" style="height:42px; background:#f0f9ff; border:1px solid #bfdbfe; border-radius:8px; color:#1d4ed8; font-size:13px; font-weight:600; display:flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; transition:all 0.2s; box-shadow:none; width:100%;">
                             <span class="dashicons dashicons-plus-alt2" style="font-size:16px; width:16px; height:16px; display:inline-flex; align-items:center; justify-content:center; line-height:1; margin:0;"></span> Generate & Add Link
                         </button>
@@ -102,10 +111,10 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
                 <!-- Separator Line -->
                 <div style="border-top:1px dashed #cbd5e1; padding-top:20px; margin-top:20px; margin-bottom:20px;">
-                    <p style="margin:0 0 12px 0; font-size:13px; color:#475569; font-family:'Inter',sans-serif;">Paste your movie stream URLs below, one per line. We'll handle the metadata.</p>
+                    <p style="margin:0 0 12px 0; font-size:13px; color:#475569; font-family:inherit;">Paste your movie stream URLs below, one per line. We'll handle the metadata.</p>
                     <textarea id="movie-links-input" placeholder="Example:
 https://server.com/Avatar.2009.1080p.mp4
-Inception.2010.720p.mkv" style="min-height:120px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:12px; font-size:13px; font-family:'Inter',sans-serif; color:#1e293b; width:100%; box-sizing:border-box; line-height:1.6;"></textarea>
+Inception.2010.720p.mkv" style="min-height:120px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:12px; font-size:13px; font-family:inherit; color:#1e293b; width:100%; box-sizing:border-box; line-height:1.6;"></textarea>
                 </div>
 
                 <div class="sunplex-actions" style="margin-top:20px;">
@@ -117,14 +126,14 @@ Inception.2010.720p.mkv" style="min-height:120px; background:#f8fafc; border:1px
 
             <!-- RIGHT: Direct TMDB Search (second) -->
             <div class="sunplex-card" style="padding:25px; border-radius:16px; border:1px solid #e2e8f0; background:#ffffff; box-shadow:0 4px 20px rgba(0,0,0,0.02); margin-bottom: 25px;">
-                <h3 style="font-family:'Outfit',sans-serif; font-size:20px; font-weight:700; color:#0f172a; margin:0 0 20px 0; display:flex; align-items:center; gap:8px; border-bottom:1px solid #f1f5f9; padding-bottom:15px;">
+                <h3 style="font-family:inherit; font-size:20px; font-weight:700; color:#0f172a; margin:0 0 20px 0; display:flex; align-items:center; gap:8px; border-bottom:1px solid #f1f5f9; padding-bottom:15px;">
                     <span class="dashicons dashicons-search" style="color:#fb4c01; font-size:22px; width:22px; height:22px;"></span> 
                     Direct TMDB Search
                 </h3>
-                <p style="margin: 0 0 15px 0; font-size: 13px; color: #475569; font-family:'Inter',sans-serif;">Search for any movie on TMDB and import it directly into your library.</p>
+                <p style="margin: 0 0 15px 0; font-size: 13px; color: #475569; font-family:inherit;">Search for any movie on TMDB and import it directly into your library.</p>
                 <div class="series-search-container" style="margin-bottom: 25px;">
                     <div class="series-search-input-wrapper" style="display:flex; gap:10px; align-items:center;">
-                        <input type="text" id="movie-search-input" autocomplete="off" placeholder="Search TMDB for Movies (e.g. Avatar)..." style="font-size:13px; padding:10px 12px; height:46px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; font-family:'Inter',sans-serif; color:#1e293b; flex:1; box-sizing:border-box;">
+                        <input type="text" id="movie-search-input" autocomplete="off" placeholder="Search TMDB for Movies (e.g. Avatar)..." style="font-size:13px; padding:10px 12px; height:46px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; font-family:inherit; color:#1e293b; flex:1; box-sizing:border-box;">
                         <button id="search-movie-btn" class="button" style="background:#fb4c01; border:none; border-radius:8px; padding:0 24px; height:46px; font-size:13px; font-weight:700; color:#ffffff; cursor:pointer; box-shadow:0 4px 12px rgba(251, 76, 1, 0.2); transition:0.2s; display:flex; align-items:center; gap:6px;">
                             <span class="dashicons dashicons-search" style="font-size:16px; width:16px; height:16px; display:inline-flex; align-items:center; justify-content:center; line-height:1; margin:0;"></span> Search TMDB
                         </button>
@@ -132,7 +141,7 @@ Inception.2010.720p.mkv" style="min-height:120px; background:#f8fafc; border:1px
                 </div>
                 <div class="sunplex-empty-state" style="padding: 30px 15px; background: #f8fafc; border-radius: 12px; text-align: center; border: 1px dashed #cbd5e1;">
                     <span class="dashicons dashicons-info" style="font-size:32px; width:32px; height:32px; color:#fb4c01; margin-bottom:10px;"></span>
-                    <p style="margin:0; font-size:13px; font-weight:600; color:#475569; font-family:'Inter',sans-serif;">Search results will appear in the preview area below.</p>
+                    <p style="margin:0; font-size:13px; font-weight:600; color:#475569; font-family:inherit;">Search results will appear in the preview area below.</p>
                 </div>
             </div>
 
@@ -204,7 +213,7 @@ Inception.2010.720p.mkv" style="min-height:120px; background:#f8fafc; border:1px
                 display: flex !important;
                 align-items: center !important;
                 gap: 12px !important;
-                font-family: 'Outfit', sans-serif !important;
+                font-family: inherit !important;
                 font-size: 19px !important;
                 font-weight: 700 !important;
                 color: #0f172a !important;
@@ -315,7 +324,7 @@ Inception.2010.720p.mkv" style="min-height:120px; background:#f8fafc; border:1px
 
             /* Modern Title Styling */
             #tab-series .series-preview-mini .preview-details h3 {
-                font-family: 'Outfit', sans-serif !important;
+                font-family: inherit !important;
                 font-size: 22px !important;
                 font-weight: 800 !important;
                 color: #0f172a !important;
@@ -390,7 +399,7 @@ Inception.2010.720p.mkv" style="min-height:120px; background:#f8fafc; border:1px
             /* Stat Label style */
             #tab-series .status-stat label {
                 color: #64748b !important;
-                font-family: 'Inter', sans-serif !important;
+                font-family: inherit !important;
                 font-size: 10px !important;
                 font-weight: 700 !important;
                 text-transform: uppercase !important;
@@ -401,7 +410,7 @@ Inception.2010.720p.mkv" style="min-height:120px; background:#f8fafc; border:1px
 
             /* Stat Value style */
             #tab-series .status-stat .stat-value {
-                font-family: 'Outfit', sans-serif !important;
+                font-family: inherit !important;
                 font-size: 18px !important;
                 font-weight: 800 !important;
                 color: #1e293b !important;
@@ -464,33 +473,34 @@ Inception.2010.720p.mkv" style="min-height:120px; background:#f8fafc; border:1px
                     
                     <!-- TV Series Quick Link Generator Tool (Now at the Top) -->
                     <div class="series-link-generator-tool" style="margin-top:5px; margin-bottom:15px;">
-                        <p style="margin:0 0 10px 0; font-size:13px; font-weight:700; color:#fb4c01; display:flex; align-items:center; gap:6px; font-family:'Outfit',sans-serif;">
+                        <p style="margin:0 0 10px 0; font-size:13px; font-weight:700; color:#fb4c01; display:flex; align-items:center; gap:6px; font-family:inherit;">
                             <span class="dashicons dashicons-redo" style="transform:rotate(90deg) scaleY(-1); font-size:15px; width:15px; height:15px;"></span> 
                             Quick Series Link Generator (From Details)
                         </p>
                         <div style="background:#ffffff; padding:12px; border-radius:10px; border:1px dashed #cbd5e1; display:flex; flex-direction:column; gap:10px;">
                             <div style="display:grid; grid-template-columns: 2.3fr 1fr; gap:8px;">
-                                <input type="text" id="gen-series-name" placeholder="Series Name (e.g. Game of Thrones)" style="font-size:12px; padding:8px 10px; height:36px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; font-family:'Inter',sans-serif; color:#1e293b; box-sizing:border-box;">
-                                <input type="number" id="gen-series-season" placeholder="Season (1)" style="font-size:12px; padding:8px 10px; height:36px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; font-family:'Inter',sans-serif; color:#1e293b; box-sizing:border-box;">
+                                <input type="text" id="gen-series-name" placeholder="Series Name (e.g. Game of Thrones)" style="font-size:12px; padding:8px 10px; height:36px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; font-family:inherit; color:#1e293b; box-sizing:border-box;">
+                                <input type="number" id="gen-series-season" placeholder="Season (1)" style="font-size:12px; padding:8px 10px; height:36px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; font-family:inherit; color:#1e293b; box-sizing:border-box;">
                             </div>
                             <div style="display:grid; grid-template-columns: 1fr 1fr 1.2fr 1.2fr; gap:8px;">
-                                <input type="number" id="gen-series-start" placeholder="Start Ep (1)" style="font-size:12px; padding:8px 10px; height:36px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; font-family:'Inter',sans-serif; color:#1e293b; box-sizing:border-box;">
-                                <input type="number" id="gen-series-end" placeholder="End Ep (10)" style="font-size:12px; padding:8px 10px; height:36px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; font-family:'Inter',sans-serif; color:#1e293b; box-sizing:border-box;">
-                                <select id="gen-series-lang" style="font-size:12px; height:36px; padding:6px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-family:'Inter',sans-serif; color:#1e293b; box-sizing:border-box; cursor:pointer;">
+                                <input type="number" id="gen-series-start" placeholder="Start Ep (1)" style="font-size:12px; padding:8px 10px; height:36px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; font-family:inherit; color:#1e293b; box-sizing:border-box;">
+                                <input type="number" id="gen-series-end" placeholder="End Ep (10)" style="font-size:12px; padding:8px 10px; height:36px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; font-family:inherit; color:#1e293b; box-sizing:border-box;">
+                                <select id="gen-series-lang" style="font-size:12px; height:36px; padding:6px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-family:inherit; color:#1e293b; box-sizing:border-box; cursor:pointer;">
                                     <option value="English">English</option>
                                     <option value="Hindi">Hindi</option>
                                     <option value="Bangla">Bangla</option>
                                     <option value="South.Indian">South Indian</option>
                                     <option value="Foreign">Foreign</option>
+                                    <option value="Others">Others</option>
                                 </select>
-                                <select id="gen-series-audio" style="font-size:12px; height:36px; padding:6px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-family:'Inter',sans-serif; color:#1e293b; box-sizing:border-box; cursor:pointer;">
+                                <select id="gen-series-audio" style="font-size:12px; height:36px; padding:6px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-family:inherit; color:#1e293b; box-sizing:border-box; cursor:pointer;">
                                     <option value="single">Single Audio</option>
                                     <option value="dual">Dual Audio</option>
                                     <option value="hindub">Hindi Dubbed</option>
                                 </select>
                             </div>
                             <div id="gen-series-foreign-wrapper" style="display:none; width:100%;">
-                                <select id="gen-series-foreign-lang" style="width:100%; font-size:12px; height:36px; padding:6px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-family:'Inter',sans-serif; color:#1e293b; box-sizing:border-box; cursor:pointer;">
+                                <select id="gen-series-foreign-lang" style="width:100%; font-size:12px; height:36px; padding:6px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-family:inherit; color:#1e293b; box-sizing:border-box; cursor:pointer;">
                                     <option value="African">African Movies</option>
                                     <option value="Arabic">Arabic Movies</option>
                                     <option value="Argentina">Argentina Movies</option>
@@ -531,6 +541,14 @@ Inception.2010.720p.mkv" style="min-height:120px; background:#f8fafc; border:1px
                                     <option value="Vietnamese">Vietnamese Movies</option>
                                 </select>
                             </div>
+                            <div id="gen-series-south-indian-wrapper" style="display:none; width:100%;">
+                                <select id="gen-series-south-indian-lang" style="width:100%; font-size:12px; height:36px; padding:6px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-family:inherit; color:#1e293b; box-sizing:border-box; cursor:pointer;">
+                                    <option value="Tamil">Tamil Movies</option>
+                                    <option value="Telugu">Telugu Movies</option>
+                                    <option value="Malayalam">Malayalam Movies</option>
+                                    <option value="Kannada">Kannada Movies</option>
+                                </select>
+                            </div>
                             <button type="button" id="generate-series-link-btn" class="button" style="height:38px; background:#f0f9ff; border:1px solid #bfdbfe; border-radius:8px; color:#1d4ed8; font-size:12px; font-weight:600; display:flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; transition:all 0.2s; box-shadow:none; width:100%;">
                                 <span class="dashicons dashicons-plus-alt2" style="font-size:15px; width:15px; height:15px; display:inline-flex; align-items:center; justify-content:center; line-height:1; margin:0;"></span> Generate & Add Series Links
                             </button>
@@ -552,10 +570,10 @@ Inception.2010.720p.mkv" style="min-height:120px; background:#f8fafc; border:1px
 
                     <!-- Separator Line & Textarea (Bottom) -->
                     <div style="border-top:1px dashed #cbd5e1; padding-top:15px; margin-top:10px;">
-                        <p class="description" style="margin:0 0 10px 0; font-size:12px; color:#475569; font-family:'Inter',sans-serif;">Copy and paste your episode URLs here. Each link on a new line.</p>
+                        <p class="description" style="margin:0 0 10px 0; font-size:12px; color:#475569; font-family:inherit;">Copy and paste your episode URLs here. Each link on a new line.</p>
                         <textarea id="series-links-input" placeholder="Example:
 https://server.com/S01E01.mp4
-https://server.com/S01E02.mp4" style="min-height:100px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px; font-size:12px; font-family:'Inter',sans-serif; color:#1e293b; width:100%; box-sizing:border-box; line-height:1.5;"></textarea>
+https://server.com/S01E02.mp4" style="min-height:100px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px; font-size:12px; font-family:inherit; color:#1e293b; width:100%; box-sizing:border-box; line-height:1.5;"></textarea>
                     </div>
                 </div>
             </div>
@@ -569,8 +587,8 @@ https://server.com/S01E02.mp4" style="min-height:100px; background:#f8fafc; bord
                     </h3>
                     
                     <div class="season-selector-wrapper" style="margin-bottom:15px; display:flex; align-items:center; gap:10px;">
-                        <label style="font-size:13px; font-weight:700; color:#334155; font-family:'Outfit',sans-serif;">Select Season:</label>
-                        <select id="select-season-dropdown" style="width:220px; height:40px; padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-size:13px; font-family:'Inter',sans-serif; cursor:pointer;">
+                        <label style="font-size:13px; font-weight:700; color:#334155; font-family:inherit;">Select Season:</label>
+                        <select id="select-season-dropdown" style="width:220px; height:40px; padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-size:13px; font-family:inherit; cursor:pointer;">
                             <option value="">-- Choose Season --</option>
                         </select>
                     </div>
@@ -578,7 +596,7 @@ https://server.com/S01E02.mp4" style="min-height:100px; background:#f8fafc; bord
                     <!-- Episode Selector Grid with Scrollbar, Check All option, and Proceed Button -->
                     <div id="season-episodes-list-container" style="display:none; background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:20px; margin-top:15px; flex-grow:1; display:flex; flex-direction:column;">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; border-bottom:1px solid #cbd5e1; padding-bottom:10px;">
-                            <span style="font-size:14px; font-weight:700; color:#0f172a; font-family:'Outfit',sans-serif;" id="selected-season-title">Episodes</span>
+                            <span style="font-size:14px; font-weight:700; color:#0f172a; font-family:inherit;" id="selected-season-title">Episodes</span>
                             <label style="display:flex; align-items:center; gap:6px; font-size:13px; font-weight:700; color:#fb4c01; cursor:pointer; user-select:none;">
                                 <input type="checkbox" id="check-all-episodes" style="border:1px solid #cbd5e1; border-radius:4px; width:16px; height:16px;"> Check All
                             </label>

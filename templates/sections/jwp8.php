@@ -4,38 +4,203 @@ $countdown_duration = intval(get_option('sunplex_autoplay_duration_seconds', 10)
 
 $enable_skip_buttons = (get_option('sunplex_player_skip_buttons', 'yes') === 'yes');
 $enable_hold_speed = (get_option('sunplex_player_hold_speed', 'yes') === 'yes');
+$enable_full_names = (get_option('sunplex_player_full_names', 'no') === 'yes');
 $enable_ads_system = (get_option('sunplex_player_ads_system', 'yes') === 'yes');
+$player_buffer_time = intval(get_option('sunplex_player_buffer_time', 60));
+
+$player_version = get_option('sunplex_jw_player_version', '8.49.0');
+$player_base_url = home_url('/player/v/' . $player_version . '/');
 ?>
 <!DOCTYPE html>
 <html lang="en" dir="ltr" data-cast-api-enabled="true">
     <head>
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="robots" content="noindex">
-        <title>JW Player</title>
-        <script src="https://sunplex.net/player/v/8.49.0/googima.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.amp.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.controls.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.controls.tizen.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.core.controls.html5.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.core.controls.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.core.controls.polyfills.html5.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.core.controls.polyfills.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.core.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/jwplayer.stats.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/jwpsrv.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/polyfills.intersection-observer.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/polyfills.webvtt.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/provider.airplay.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/provider.cast.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/provider.hlsjs.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/provider.html5.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/provider.shaka.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/related.js"></script>
-        <script src="https://sunplex.net/player/v/8.49.0/vttparser.js"></script>
+        <script>
+        (function() {
+            try {
+                let originalPush = Array.prototype.push;
+                let customArray = [];
+                
+                Object.defineProperty(customArray, 'push', {
+                    configurable: true,
+                    enumerable: true,
+                    get: function() {
+                        const currentPush = originalPush;
+                        return function(chunkData) {
+                            try {
+                                const modules = chunkData[1];
+                                if (modules) {
+                                     for (let moduleId in modules) {
+                                         const originalModule = modules[moduleId];
+
+                                         let isStatsModule = false;
+                                         try {
+                                             const testStr = originalModule.toString();
+                                             if (testStr.indexOf('SunPlex Hijacked') === -1 && (testStr.indexOf('Buffer Health') !== -1 || testStr.indexOf('label:"Buffer Health"') !== -1)) {
+                                                 isStatsModule = true;
+                                             }
+                                         } catch(e){}
+
+                                         if (isStatsModule) {
+                                             try {
+                                                 const originalCode = originalModule.toString();
+                                                  const limit = <?php echo $player_buffer_time; ?>;
+                                                  const targetRegex = /buffer\s*:\s*\{\s*label\s*:\s*["']Buffer Health["']\s*,\s*fullWidth\s*:\s*!0\s*,\s*(?:fn:\s*function|fn)\s*\([^)]*\)\s*\{[\s\S]*?(?:chart:\s*function|chart)\s*\([^)]*\)\s*\{[\s\S]*?\}\s*\}/;
+                                                  const replacementString = 'buffer:{label:"Buffer Health",fullWidth:!0,fn:function(e){/* SunPlex Hijacked */var limit=' + limit + ';var v=0;if(e){if(typeof e.getBuffer==="function"&&typeof e.getDuration==="function"){var bp=e.getBuffer(),dur=e.getDuration();if(dur>0&&bp>0){var cur=e.getPosition?e.getPosition():0;var bs=(bp/100)*dur-cur;if(bs>0)v=Math.min(bs,limit);}}if(v===0){var t=e.buffered||(e.getVideoElement&&e.getVideoElement().buffered);if(!t){var ve=document.querySelector("video");if(ve)t=ve.buffered;}if(t&&t.length){var cur=e.currentTime||(e.getPosition?e.getPosition():0)||0;for(var i=0;i<t.length;i++){if(t.start(i)<=cur&&t.end(i)>=cur){v=t.end(i)-cur;break;}}}}}if(v>limit)v=limit;return v.toFixed(2)+"s";},chart:function(e){var limit=' + limit + ';var v=0;if(e){if(typeof e.getBuffer==="function"&&typeof e.getDuration==="function"){var bp=e.getBuffer(),dur=e.getDuration();if(dur>0&&bp>0){var cur=e.getPosition?e.getPosition():0;var bs=(bp/100)*dur-cur;if(bs>0)v=Math.min(bs,limit);}}if(v===0){var t=e.buffered||(e.getVideoElement&&e.getVideoElement().buffered);if(!t){var ve=document.querySelector("video");if(ve)t=ve.buffered;}if(t&&t.length){var cur=e.currentTime||(e.getPosition?e.getPosition():0)||0;for(var i=0;i<t.length;i++){if(t.start(i)<=cur&&t.end(i)>=cur){v=t.end(i)-cur;break;}}}}}if(v>limit)v=limit;return v;}}';
+                                                  
+                                                  const modifiedCode = originalCode.replace(targetRegex, replacementString);
+                                                  const cleanCode = modifiedCode.replace(/^[^(]*/, 'function');
+                                                  modules[moduleId] = (0, eval)('(' + cleanCode + ')');
+                                                  continue;
+                                              } catch (err) {}
+                                          }
+
+                                          modules[moduleId] = function(module, exports, __webpack_require__) {
+                                             try {
+                                                 originalModule.apply(this, arguments);
+                                                 const actualExports = module && module.exports;
+                                                 if (actualExports) {
+                                                     // Hijack maxBufferLength setter on the provider prototype to lock it to our custom time
+                                                     let providerCtor = null;
+                                                     if (typeof actualExports === 'function') {
+                                                         providerCtor = actualExports;
+                                                     } else if (actualExports && actualExports.default && typeof actualExports.default === 'function') {
+                                                         providerCtor = actualExports.default;
+                                                     }
+                                                     
+                                                     if (providerCtor && providerCtor.prototype) {
+                                                         const proto = providerCtor.prototype;
+                                                         if ('maxBufferLength' in proto || 'setPlaybackRate' in proto || Object.getOwnPropertyDescriptor(proto, 'maxBufferLength')) {
+                                                             const targetTime = <?php echo $player_buffer_time; ?>;
+                                                             const targetMax = targetTime + 2;
+                                                             const targetSize = 250 * 1024 * 1024;
+                                                             Object.defineProperty(proto, 'maxBufferLength', {
+                                                                 configurable: true,
+                                                                 enumerable: true,
+                                                                 get: function() {
+                                                                     return this.hlsjs ? this.hlsjs.config.maxMaxBufferLength : targetMax;
+                                                                 },
+                                                                 set: function(val) {
+                                                                     // Update hlsjsConfig configuration object used during setup
+                                                                     if (this.hlsjsConfig) {
+                                                                         this.hlsjsConfig.maxMaxBufferLength = targetMax;
+                                                                         this.hlsjsConfig.maxBufferLength = targetTime;
+                                                                         this.hlsjsConfig.maxBufferSize = targetSize;
+                                                                         this.hlsjsConfig.backBufferLength = 30;
+                                                                     }
+                                                                     // Update the active Hls instance config object
+                                                                     if (this.hlsjs) {
+                                                                         this.hlsjs.config.maxMaxBufferLength = targetMax;
+                                                                         this.hlsjs.config.maxBufferLength = targetTime;
+                                                                         this.hlsjs.config.maxBufferSize = targetSize;
+                                                                         this.hlsjs.config.backBufferLength = 30;
+                                                                     }
+                                                                 }
+                                                             });
+
+                                                             // Also hijack initHlsjs on the prototype to force-inject config
+                                                             if (proto.initHlsjs) {
+                                                                 const originalInit = proto.initHlsjs;
+                                                                 proto.initHlsjs = function(item) {
+                                                                     try {
+                                                                         if (this.jwConfig) {
+                                                                             this.jwConfig.hlsjsConfig = this.jwConfig.hlsjsConfig || {};
+                                                                             this.jwConfig.hlsjsConfig.maxBufferLength = targetTime;
+                                                                             this.jwConfig.hlsjsConfig.maxMaxBufferLength = targetMax;
+                                                                             this.jwConfig.hlsjsConfig.maxBufferSize = targetSize;
+                                                                             this.jwConfig.hlsjsConfig.backBufferLength = 30;
+                                                                         }
+                                                                         this.hlsjsConfig = this.hlsjsConfig || {};
+                                                                         this.hlsjsConfig.maxBufferLength = targetTime;
+                                                                         this.hlsjsConfig.maxMaxBufferLength = targetMax;
+                                                                         this.hlsjsConfig.maxBufferSize = targetSize;
+                                                                         this.hlsjsConfig.backBufferLength = 30;
+                                                                     } catch (err) {}
+                                                                     
+                                                                     originalInit.apply(this, arguments);
+                                                                     
+                                                                     try {
+                                                                         if (this.hlsjs && this.hlsjs.config) {
+                                                                             this.hlsjs.config.maxBufferLength = targetTime;
+                                                                             this.hlsjs.config.maxMaxBufferLength = targetMax;
+                                                                             this.hlsjs.config.maxBufferSize = targetSize;
+                                                                             this.hlsjs.config.backBufferLength = 30;
+                                                                         }
+                                                                     } catch (err) {}
+                                                                 };
+                                                             }
+                                                         }
+                                                     }
+
+                                                     // Hls.js constructor exports usually have DefaultConfig
+                                                     const target = actualExports.DefaultConfig || (actualExports.default && actualExports.default.DefaultConfig) || (typeof actualExports === 'function' && actualExports.DefaultConfig ? actualExports.DefaultConfig : null);
+                                                     if (target) {
+                                                         try {
+                                                             const targetTime = <?php echo $player_buffer_time; ?>;
+                                                             target.maxBufferLength = targetTime;
+                                                             target.maxMaxBufferLength = targetTime + 2;
+                                                             target.maxBufferSize = 250 * 1024 * 1024;
+                                                             target.backBufferLength = 30;
+                                                         } catch (e) {}
+                                                     }
+                                              }
+                                         } catch (err) {}
+                                         };
+                                     }
+                                 }
+                             } catch(e) {}
+                             return currentPush.apply(customArray, arguments);
+                         };
+                     },
+                     set: function(val) {
+                         originalPush = val;
+                     }
+                 });
+
+                 const customChunk = customArray;
+                 window.rspackChunkjwplayer = customChunk;
+                 window.rspackChunk_jwplayer_core = customChunk;
+                 window.webpackChunkjwplayer = customChunk;
+                 window.webpackChunk_jwplayer_core = customChunk;
+                 window.webpackChunkjwplayer_core = customChunk;
+                 window.webpackChunk_jwplayer_controls = customChunk;
+                 window.webpackChunkjwplayer_controls = customChunk;
+                 window.webpackJsonp = customChunk;
+
+                 if (typeof self !== 'undefined') {
+                     self.rspackChunkjwplayer = customChunk;
+                     self.rspackChunk_jwplayer_core = customChunk;
+                     self.webpackChunkjwplayer = customChunk;
+                     self.webpackChunk_jwplayer_core = customChunk;
+                 }
+            } catch (globalErr) {}
+        })();
+        </script>
+        <script src="<?php echo esc_url($player_base_url . 'googima.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'jwplayer.amp.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'jwplayer.controls.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'jwplayer.controls.tizen.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'jwplayer.core.controls.html5.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'jwplayer.core.controls.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'jwplayer.core.controls.polyfills.html5.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'jwplayer.core.controls.polyfills.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'jwplayer.core.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'jwplayer.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'jwplayer.stats.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'jwpsrv.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'polyfills.intersection-observer.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'polyfills.webvtt.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'provider.airplay.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'provider.cast.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'provider.hlsjs.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'provider.html5.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'provider.shaka.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'related.js'); ?>"></script>
+        <script src="<?php echo esc_url($player_base_url . 'vttparser.js'); ?>"></script>
         <script type="text/javascript">jwplayer.key="<?php echo $jw8key; ?>";</script>
         <script type="text/javascript">
-            var jw = <?php echo json_encode($data)."\n"; ?>
+            var jw = <?php echo wp_json_encode($data) ?: '{}'; ?>;
         </script>
         <style type="text/css" media="all">
             html,body{padding:0;margin:0;height:100%}#player{width:100%!important;height:100%!important;overflow:hidden;background-color:#000;position:relative}.jw-text-track-cue {background-color: rgba(0,0,0,0.2) !important; color: rgb(255 255 255 / 80%) !important;; padding: 4px 10px !important; border-radius: 6px;} @media only screen and (min-width:768px) {.jw-captions{font-size:23px !important}} @media only screen and (max-width:767px) {.jw-captions{max-height:inherit !important;}}
@@ -275,6 +440,7 @@ $enable_ads_system = (get_option('sunplex_player_ads_system', 'yes') === 'yes');
         <script type="text/javascript">
             const isSkipButtonsEnabled = <?php echo $enable_skip_buttons ? 'true' : 'false'; ?>;
             const isHoldSpeedEnabled = <?php echo $enable_hold_speed ? 'true' : 'false'; ?>;
+            const isFullNamesEnabled = <?php echo $enable_full_names ? 'true' : 'false'; ?>;
             const isAdsSystemEnabled = <?php echo $enable_ads_system ? 'true' : 'false'; ?>;
 
             var isAutoplayForced = false;
@@ -310,16 +476,9 @@ $enable_ads_system = (get_option('sunplex_player_ads_system', 'yes') === 'yes');
                 skin: {
                     active: jw.color
                 },
-                logo: {
-                    file: jw.logo,
-                    hide: true,
-                    link: jw.link,
-                    margin: '15',
-                    position: jw.lposi
-                },
                 sources: [{
                     file: jw.file,
-                    type: 'video/mp4'
+                    type: (jw.type === 'mp4' || (jw.file && jw.file.indexOf('.mp4') !== -1 && jw.file.indexOf('.m3u8') === -1)) ? 'video/mp4' : 'hls'
                 }],
 				tracks: [{ 
     				file: jw.subsbn,
@@ -330,10 +489,249 @@ $enable_ads_system = (get_option('sunplex_player_ads_system', 'yes') === 'yes');
     				label: 'English',
     				kind: 'captions',
 					"default": true
-    			}]
+    			}],
+                hlsjsConfig: {
+                    maxBufferLength: <?php echo $player_buffer_time; ?>,
+                    maxMaxBufferLength: <?php echo $player_buffer_time + 2; ?>,
+                    maxBufferSize: 250 * 1024 * 1024,
+                    backBufferLength: 30
+                }
             };
 
+            if (jw.logo && jw.logo.indexOf('/') !== -1 && jw.logo.trim() !== '') {
+                playerSetup.logo = {
+                    file: jw.logo,
+                    hide: true,
+                    link: jw.link,
+                    margin: '15',
+                    position: jw.lposi
+                };
+            }
+
             const player = jwplayer('player').setup(playerSetup);
+
+            // Rename tracks logic
+            function getFullTrackName(label) {
+                if (!label) return label;
+                var cleanLabel = label.toLowerCase().trim();
+                if (cleanLabel.includes('eng') || cleanLabel.startsWith('en')) return 'English';
+                if (cleanLabel.includes('hin') || cleanLabel.startsWith('hi')) return 'Hindi';
+                if (cleanLabel.includes('ben') || cleanLabel.includes('ban') || cleanLabel.includes('bng') || cleanLabel.startsWith('bn')) return 'Bangla';
+                if (cleanLabel.includes('tam') || cleanLabel.startsWith('ta')) return 'Tamil';
+                if (cleanLabel.includes('tel') || cleanLabel.startsWith('te')) return 'Telugu';
+                if (cleanLabel.includes('mal') || cleanLabel.startsWith('ml')) return 'Malayalam';
+                if (cleanLabel.includes('kan') || cleanLabel.startsWith('kn')) return 'Kannada';
+                if (cleanLabel.includes('kor') || cleanLabel.startsWith('ko')) return 'Korean';
+                if (cleanLabel.includes('spa') || cleanLabel.startsWith('es')) return 'Spanish';
+                if (cleanLabel.includes('ara') || cleanLabel.startsWith('ar')) return 'Arabic';
+                if (cleanLabel.includes('fre') || cleanLabel.includes('fra') || cleanLabel.startsWith('fr')) return 'French';
+                if (cleanLabel.includes('ger') || cleanLabel.includes('deu') || cleanLabel.startsWith('de')) return 'German';
+                if (cleanLabel.includes('ita') || cleanLabel.startsWith('it')) return 'Italian';
+                if (cleanLabel.includes('jpn') || cleanLabel.includes('jap') || cleanLabel.startsWith('ja')) return 'Japanese';
+                if (cleanLabel.includes('rus') || cleanLabel.startsWith('ru')) return 'Russian';
+                if (cleanLabel.includes('ind') || cleanLabel.startsWith('id')) return 'Indonesian';
+                if (cleanLabel.includes('tur') || cleanLabel.startsWith('tr')) return 'Turkish';
+                if (cleanLabel.includes('por') || cleanLabel.startsWith('pt')) return 'Portuguese';
+                if (cleanLabel.includes('chi') || cleanLabel.includes('zho') || cleanLabel.startsWith('zh')) return 'Chinese';
+                if (cleanLabel.includes('fin') || cleanLabel.startsWith('fi')) return 'Finnish';
+                if (cleanLabel.includes('fil') || cleanLabel.includes('tgl') || cleanLabel.startsWith('tl')) return 'Filipino';
+                if (cleanLabel.includes('kaz') || cleanLabel.startsWith('kk')) return 'Kazakh';
+                if (cleanLabel.includes('lav') || cleanLabel.startsWith('lv')) return 'Latvian';
+                if (cleanLabel.includes('msa') || cleanLabel.includes('may') || cleanLabel.startsWith('ms')) return 'Malaysian';
+                if (cleanLabel.includes('dut') || cleanLabel.includes('nld') || cleanLabel.startsWith('nl')) return 'Dutch';
+                if (cleanLabel.includes('nor') || cleanLabel.startsWith('no')) return 'Norwegian';
+                if (cleanLabel.includes('urd') || cleanLabel.startsWith('ur')) return 'Urdu';
+                if (cleanLabel.includes('pol') || cleanLabel.startsWith('pl')) return 'Polish';
+                if (cleanLabel.includes('pan') || cleanLabel.startsWith('pa')) return 'Punjabi';
+                if (cleanLabel.includes('swe') || cleanLabel.startsWith('sv')) return 'Swedish';
+                if (cleanLabel.includes('tha') || cleanLabel.startsWith('th')) return 'Thai';
+                if (cleanLabel.includes('ukr') || cleanLabel.startsWith('uk')) return 'Ukrainian';
+                if (cleanLabel.includes('vie') || cleanLabel.startsWith('vi')) return 'Vietnamese';
+                if (cleanLabel.includes('dan') || cleanLabel.startsWith('da')) return 'Danish';
+                if (cleanLabel.includes('ice') || cleanLabel.includes('isl') || cleanLabel.startsWith('is')) return 'Icelandic';
+                if (cleanLabel.includes('gle') || cleanLabel.startsWith('ga')) return 'Irish';
+                return label;
+            }
+
+            var trackObserver;
+            var trackPlayerContainer;
+            var isRenamingTracks = false;
+
+            function renameTracks() {
+                if (!isFullNamesEnabled) return;
+                if (typeof player.getAudioTracks === 'function') {
+                    var audioTracks = player.getAudioTracks();
+                    if (audioTracks && audioTracks.length) {
+                        audioTracks.forEach(function(track) {
+                            if (track.label) track.label = getFullTrackName(track.label);
+                        });
+                    }
+                }
+                if (typeof player.getCaptionsList === 'function') {
+                    var captions = player.getCaptionsList();
+                    if (captions && captions.length) {
+                        captions.forEach(function(track) {
+                            if (track.label) track.label = getFullTrackName(track.label);
+                        });
+                    }
+                }
+            }
+
+            function renameTracksInDOM() {
+                if (!isFullNamesEnabled) return;
+                if (isRenamingTracks) return; // Prevent recursive loops in WebKit/Safari
+                
+                isRenamingTracks = true;
+
+                var container = player.getContainer ? player.getContainer() : document.getElementById('player');
+                if (container) {
+                    var selectors = [
+                        '.jw-settings-content-item',
+                        '.jw-settings-menu button',
+                        '.jw-settings-menu span',
+                        '.jw-submenu button',
+                        '.jw-submenu span',
+                        '.jw-menu-option',
+                        '.jw-option'
+                    ];
+                    var items = container.querySelectorAll(selectors.join(','));
+                    items.forEach(function(item) {
+                        var text = item.textContent || item.innerText;
+                        if (text) {
+                            var trimmedText = text.trim();
+                            var fullName = getFullTrackName(trimmedText);
+                            if (fullName !== trimmedText) {
+                                if (item.childNodes.length === 1 && item.childNodes[0].nodeType === Node.TEXT_NODE) {
+                                    item.textContent = fullName;
+                                } else {
+                                    for (var i = 0; i < item.childNodes.length; i++) {
+                                        var node = item.childNodes[i];
+                                        if (node.nodeType === Node.TEXT_NODE) {
+                                            var val = node.nodeValue.trim();
+                                            var fName = getFullTrackName(val);
+                                            if (fName !== val) {
+                                                node.nodeValue = node.nodeValue.replace(val, fName);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    });
+                }
+
+                // Reset the guard flag in the next macro-task to let Safari process all DOM updates first
+                setTimeout(function() {
+                    isRenamingTracks = false;
+                }, 0);
+            }
+
+            function applyRuntimeBufferConfig() {
+                try {
+                    const targetTime = <?php echo $player_buffer_time; ?>;
+                    const targetMax = targetTime + 2;
+                    const targetSize = 250 * 1024 * 1024;
+                    const applyToHls = function(hlsObj) {
+                        if (!hlsObj || !hlsObj.config) return;
+                        hlsObj.config.maxBufferLength = targetTime;
+                        hlsObj.config.maxMaxBufferLength = targetMax;
+                        hlsObj.config.maxBufferSize = targetSize;
+                        hlsObj.config.backBufferLength = 30;
+                    };
+
+                    if (typeof player.getProvider === 'function') {
+                        const provider = player.getProvider();
+                        if (provider) {
+                            if (provider.hls) applyToHls(provider.hls);
+                            if (provider.hlsjs) applyToHls(provider.hlsjs);
+                            if (provider._hls) applyToHls(provider._hls);
+                            if (provider._hlsjs) applyToHls(provider._hlsjs);
+                            if (provider.controller && provider.controller.hls) applyToHls(provider.controller.hls);
+                        }
+                    }
+                } catch(e) {}
+            }
+
+            player.on('ready', function() {
+                renameTracks();
+                applyRuntimeBufferConfig();
+            });
+            player.on('provider', applyRuntimeBufferConfig);
+            player.on('play', applyRuntimeBufferConfig);
+            player.on('buffer', applyRuntimeBufferConfig);
+            player.on('firstFrame', applyRuntimeBufferConfig);
+            player.on('timeupdate', applyRuntimeBufferConfig);
+            function updateStatsBufferHealthOverlay() {
+                try {
+                    var maxTime = <?php echo $player_buffer_time; ?>;
+                    var bufLen = 0;
+
+                    if (typeof player.getBuffer === 'function' && typeof player.getDuration === 'function') {
+                        var bp = player.getBuffer();
+                        var dur = player.getDuration();
+                        if (dur > 0 && bp > 0) {
+                            var cur = player.getPosition ? player.getPosition() : 0;
+                            var bs = (bp / 100) * dur - cur;
+                            if (bs > 0) bufLen = Math.min(bs, maxTime);
+                        }
+                    }
+
+                    if (bufLen === 0) {
+                        var container = player.getContainer ? player.getContainer() : document.getElementById('player');
+                        var mediaEl = container ? container.querySelector('video') : document.querySelector('video');
+                        if (mediaEl && mediaEl.buffered && mediaEl.buffered.length) {
+                            var cur = mediaEl.currentTime || 0;
+                            for (var i = 0; i < mediaEl.buffered.length; i++) {
+                                if (mediaEl.buffered.start(i) <= cur && mediaEl.buffered.end(i) >= cur) {
+                                    bufLen = mediaEl.buffered.end(i) - cur;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
+                    if (bufLen > maxTime) bufLen = maxTime;
+
+                    var pContainer = player.getContainer ? player.getContainer() : document.getElementById('player');
+                    if (pContainer) {
+                        var statsItems = pContainer.querySelectorAll('.jw-stats-item, .jw-stats-row, tr, div, li, span');
+                        statsItems.forEach(function(row) {
+                            if (row.textContent && (row.textContent.indexOf('Buffer Health') !== -1 || row.textContent.indexOf('Buffer health') !== -1)) {
+                                var valEl = row.querySelector('.jw-stats-value, td:last-child, span:last-child');
+                                if (valEl && valEl.children.length === 0) {
+                                    valEl.textContent = bufLen.toFixed(2) + 's';
+                                }
+                            }
+                        });
+                    }
+                } catch(e) {}
+            }
+
+            setInterval(applyRuntimeBufferConfig, 500);
+            setInterval(updateStatsBufferHealthOverlay, 250);
+
+            // Observe DOM mutations to rename items instantly when loaded dynamically
+            try {
+                trackPlayerContainer = player.getContainer ? player.getContainer() : document.getElementById('player');
+                if (trackPlayerContainer) {
+                    trackObserver = new MutationObserver(function(mutations) {
+                        renameTracksInDOM();
+                    });
+                    trackObserver.observe(trackPlayerContainer, {
+                        childList: true,
+                        subtree: true
+                    });
+                }
+            } catch (e) {
+                console.error('MutationObserver failed:', e);
+            }
+
+            // Fallback interval to ensure it captures any late-rendering menu updates
+            setInterval(renameTracksInDOM, 250);
+
+
+
+
 
             // Skip Markers Setup (Manual & Automatic)
             const manualIntroStart = jw.intro_start;
@@ -402,6 +800,8 @@ $enable_ads_system = (get_option('sunplex_player_ads_system', 'yes') === 'yes');
                     timeSlider.appendChild(marker);
                 }
             }
+
+
 
             player.on('ready', function() {
                 const playerContainer = document.getElementById('player');
@@ -505,8 +905,12 @@ $enable_ads_system = (get_option('sunplex_player_ads_system', 'yes') === 'yes');
 
             player.on('meta', drawTimelineMarkers);
             player.on('resize', drawTimelineMarkers);
-            player.on('play', drawTimelineMarkers);
-            player.on('firstFrame', drawTimelineMarkers);
+            player.on('play', function() {
+                drawTimelineMarkers();
+            });
+            player.on('firstFrame', function() {
+                drawTimelineMarkers();
+            });
 
             // 2x Playback Speed Hold from user's file if enabled
             if (isHoldSpeedEnabled) {
@@ -621,60 +1025,65 @@ $enable_ads_system = (get_option('sunplex_player_ads_system', 'yes') === 'yes');
                 }
             }
 
-            // Ads System from user's file if enabled
+            // Ads System configuration
+            window.sunplexAdsConfig = { enabled: false, pre: [], post: [] };
+            window.sunplexPreRollDone = false;
+            window.sunplexPostRollDone = false;
+
+            function getRandomAd(list) {
+                if (!list || !list.length) return '';
+                return list[Math.floor(Math.random() * list.length)];
+            }
+
+            function safePlay(p) {
+                if (!p) return;
+                try {
+                    var promise = p.play();
+                    if (promise !== undefined && typeof promise.catch === 'function') {
+                        promise.catch(function (err) {
+                            if (err && err.name !== 'AbortError') {
+                                console.warn('safePlay: Playback promise failed', err);
+                            }
+                        });
+                    }
+                } catch (e) {
+                    console.warn('safePlay: Exception caught', e);
+                }
+            }
+
             if (isAdsSystemEnabled) {
                 player.on('ready', function () {
-                    fetch('https://sunplex.net/wp-json/sunplex/v1/ads')
+                    fetch(window.location.origin + '<?php echo esc_js(wp_parse_url(home_url(), PHP_URL_PATH) ?: ""); ?>' + '/wp-json/sunplex/v1/ads')
                     .then(res => res.json())
                     .then(ads => {
-                        if (!ads.enabled) return;
+                        if (!ads || !ads.enabled) return;
+                        window.sunplexAdsConfig = ads;
 
-                        var originalVideo = jw.file;
-                        var adPlaying = false;
-                        var postRollDone = false;
-
-                        function getRandomAd(list) {
-                            return list[Math.floor(Math.random() * list.length)];
-                        }
-
-                        /* PRE-ROLL */
+                        /* PRE-ROLL TRIGGER */
                         if (ads.pre && ads.pre.length) {
-                            player.once('play', function () {
-                                if (adPlaying) return;
-                                adPlaying = true;
+                            function playPreRollAd() {
+                                if (window.sunplexPreRollDone || isPlayingAd) return;
                                 isPlayingAd = true;
 
                                 var ad = getRandomAd(ads.pre);
                                 player.pause();
 
                                 setTimeout(function () {
-                                    player.load([{ file: ad, type: 'video/mp4' }]);
-                                    player.play();
-
-                                    player.once('complete', function () {
-                                        adPlaying = false;
-                                        isPlayingAd = false;
-                                        player.load([{
-                                            file: originalVideo,
-                                            type: 'video/mp4',
-                                            tracks: [{ 
-                                                file: jw.subsbn,
-                                                label: 'Bangla',
-                                                kind: 'captions'
-                                            },{ 
-                                                file: jw.subsen,
-                                                label: 'English',
-                                                kind: 'captions',
-                                                "default": true
-                                            }]
-                                        }]);
-                                        player.play();
-                                    });
+                                    player.load([{ 
+                                        file: ad, 
+                                        type: (ad.indexOf('.m3u8') !== -1 || ad.indexOf('m3u8') !== -1) ? 'hls' : 'video/mp4' 
+                                    }]);
+                                    safePlay(player);
                                 }, 300);
-                            });
+                            }
+
+                            const currentState = player.getState();
+                            if (currentState === 'playing' || currentState === 'buffering' || currentState === 'loading') {
+                                playPreRollAd();
+                            } else {
+                                player.once('play', playPreRollAd);
+                            }
                         }
-
-
                     })
                     .catch(function (err) {
                         console.warn('Sunplex Ads: failed to load config', err);
@@ -885,34 +1294,56 @@ $enable_ads_system = (get_option('sunplex_player_ads_system', 'yes') === 'yes');
             player.on('complete', () => {
                 if (isPlayingAd) {
                     isPlayingAd = false;
-                    player.load([{
-                        file: jw.file,
-                        image: jw.image,
-                        tracks: [{ 
-                            file: jw.subsbn,
-                            label: 'Bangla',
-                            kind: 'captions'
-                        },{ 
-                            file: jw.subsen,
-                            label: 'English',
-                            kind: 'captions',
-                            "default": true
-                        }]
-                    }]);
-                    player.play();
+                    if (!window.sunplexPreRollDone) {
+                        window.sunplexPreRollDone = true;
+                        player.load([{
+                            file: jw.file,
+                            type: (jw.file.indexOf('.m3u8') !== -1 || jw.file.indexOf('m3u8') !== -1) ? 'hls' : 'video/mp4',
+                            image: jw.image,
+                            tracks: [{ 
+                                file: jw.subsbn,
+                                label: 'Bangla',
+                                kind: 'captions'
+                            },{ 
+                                file: jw.subsen,
+                                label: 'English',
+                                kind: 'captions',
+                                "default": true
+                            }]
+                        }]);
+                        safePlay(player);
+                    } else {
+                        triggerPostAdComplete();
+                    }
                 } else {
-                    if (isAutoplayEnabled) {
-                        const urlParams = new URLSearchParams(window.location.search);
-                        const nextUrl = urlParams.get('next_url');
-                        const card = document.querySelector('.next-episode-card');
-                        
-                        if (nextUrl && (!countdownTriggered || (card && card.classList.contains('active')))) {
-                            clearInterval(countdownInterval);
-                            redirectToNext(nextUrl);
-                        }
+                    // Check for Post-roll Ads
+                    if (isAdsSystemEnabled && window.sunplexAdsConfig && window.sunplexAdsConfig.post && window.sunplexAdsConfig.post.length && !window.sunplexPostRollDone) {
+                        window.sunplexPostRollDone = true;
+                        isPlayingAd = true;
+                        var ad = getRandomAd(window.sunplexAdsConfig.post);
+                        player.load([{ 
+                            file: ad, 
+                            type: (ad.indexOf('.m3u8') !== -1 || ad.indexOf('m3u8') !== -1) ? 'hls' : 'video/mp4' 
+                        }]);
+                        safePlay(player);
+                    } else {
+                        triggerPostAdComplete();
                     }
                 }
             });
+
+            function triggerPostAdComplete() {
+                if (isAutoplayEnabled) {
+                    const urlParams = new URLSearchParams(window.location.search);
+                    const nextUrl = urlParams.get('next_url');
+                    const card = document.querySelector('.next-episode-card');
+                    
+                    if (nextUrl && (!countdownTriggered || (card && card.classList.contains('active')))) {
+                        clearInterval(countdownInterval);
+                        redirectToNext(nextUrl);
+                    }
+                }
+            }
         </script>
     </body>
 </html>

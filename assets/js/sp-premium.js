@@ -231,12 +231,22 @@ jQuery(document).ready(function($) {
         });
     }
 
+    function cleanYtKey(key) {
+        if (!key) return '';
+        key = String(key).replace(/[\[\]]/g, '').trim();
+        var match = key.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=))([\w-]{11})/);
+        if (match && match[1]) return match[1];
+        if (/^[\w-]{11}$/.test(key)) return key;
+        return key.replace(/[^\w-]/g, '');
+    }
+
     function injectTrailer($item, key, prefix) {
+        key = cleanYtKey(key);
         if (!key) return;
         var $yw = $item.find('.'+prefix+'-card-yt');
         if ($yw.find('iframe').length) return;
         var muted = (prefix === 'nx') ? NX_MUTED : TR_MUTED;
-        var src = 'https://www.youtube.com/embed/'+key+'?autoplay=1&mute='+(muted?1:0)+'&controls=0&rel=0&enablejsapi=1&vq=hd1080&origin='+encodeURIComponent(window.location.origin);
+        var src = 'https://www.youtube.com/embed/'+key+'?autoplay=1&mute='+(muted?1:0)+'&controls=0&rel=0&enablejsapi=1&playsinline=1';
         $yw.html('<iframe src="'+src+'" frameborder="0" allow="autoplay; encrypted-media"></iframe>');
         setTimeout(function(){ $yw.addClass(prefix+'-yt-ready'); }, 100);
     }

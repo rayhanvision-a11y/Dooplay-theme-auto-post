@@ -1,8 +1,58 @@
 /* SunPlex Studio CSS */
+
+/* ── Hover card: show POSTER (not backdrop) as background ── */
+.tr-card-poster {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center top;   /* keep face/title visible for portrait posters */
+    z-index: 1 !important;
+    display: block !important;
+}
+
+/* Backdrop is hidden — poster serves as card background before trailer loads */
+.tr-card-bd {
+    display: none !important;
+}
+
+/* Trailer iframe plays over the poster */
+.tr-card-yt {
+    z-index: 2 !important;
+}
+
+/* "Loading Trailer…" text — visible over poster while waiting */
+.tr-wait-txt {
+    z-index: 3 !important;
+}
+
+
+/* ── iOS / Touch device performance fixes ── */
+.tr-carousel-outer,
+.tr-wrap .owl-carousel {
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+}
+.tr-wrap .nav_items_module .btn,
+.tr-prev, .tr-next,
+.sp-float-btn, .sp-lang-btn,
+.tr-mute, .tr-request-btn, .tr-play-link, .tr-full-link {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+/* Prevent push-transform animations from blocking iOS tap targets on phones */
+@media (hover: none) and (pointer: coarse) {
+    .tr-item.tr-push-left-full,
+    .tr-item.tr-push-right-full {
+        transform: none !important;
+    }
+}
+
 .tr-wrap {
     --trr: #fb4c01;
     width: 100%;
-    position: relative;
+
     margin: 0 0 20px;
     padding-bottom: 20px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -104,11 +154,11 @@
     margin-left: auto;
 }
 
-.nav_items_module {
+.tr-wrap .nav_items_module {
     display: flex;
 }
 
-.nav_items_module .btn {
+.tr-wrap .nav_items_module .btn {
     height: 28px;
     border-radius: 4px;
     color: #fff;
@@ -120,7 +170,7 @@
     font-size: 14px;
 }
 
-.nav_items_module .btn:hover {
+.tr-wrap .nav_items_module .btn:hover {
     color: #408BEA;
 }
 
@@ -129,7 +179,7 @@
 }
 
 .tr-ambient-bg {
-    position: absolute;
+
     inset: 0;
     width: 100%;
     height: 100%;
@@ -145,14 +195,18 @@
     opacity: 0;
 }
 
-.owl-carousel,
-.owl-stage-outer,
-.owl-stage,
-.owl-item {
+.tr-wrap .owl-carousel,
+.tr-wrap .owl-stage-outer,
+.tr-wrap .owl-stage,
+.tr-wrap .owl-item,
+.sp-main-slider-wrap .owl-carousel,
+.sp-main-slider-wrap .owl-wrapper-outer,
+.sp-main-slider-wrap .owl-wrapper,
+.sp-main-slider-wrap .owl-item {
     overflow: visible !important;
 }
 
-.owl-stage-outer {
+.tr-wrap .owl-stage-outer {
     padding: 0 0 100px !important;
     margin-bottom: -90px;
     z-index: 5;
@@ -175,6 +229,8 @@
     transition: transform .4s cubic-bezier(0.33, 1, 0.68, 1);
     pointer-events: auto !important;
     /* Re-enable all pointer events on the card itself! */
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
 }
 
 .tr-item.tr-push-left-full {
@@ -339,16 +395,16 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    z-index: 1;
+    /* display:none !important overridden from top of file */
 }
 
 .tr-card-yt {
     position: absolute;
     inset: 0;
-    z-index: 2;
     opacity: 0;
     transition: opacity .4s ease;
     pointer-events: none !important;
+    /* z-index:2 !important set at top of file */
 }
 
 .tr-card-yt.tr-yt-ready {
@@ -373,7 +429,7 @@
     color: var(--trr);
     font-size: 16px;
     font-weight: 600;
-    z-index: 1;
+    z-index: 3;
     animation: tr-pulse 1.5s infinite;
 }
 
@@ -550,6 +606,14 @@
         transform: scale(1);
         opacity: 1
     }
+}
+
+.tr-card-grad {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.3) 50%, rgba(0,0,0,0) 100%);
+    z-index: 4;
+    pointer-events: none;
 }
 
 .tr-card-overlay-info {
@@ -914,7 +978,7 @@
 
 /* ── Typography ────────────────────────────────────── */
 .sp-main-title {
-    font-family: 'Outfit', 'Inter', sans-serif !important;
+    font-family: inherit !important;
     font-size: 56px !important;
     font-weight: 800 !important;
     line-height: 1.1 !important;
@@ -1008,7 +1072,7 @@
     color: rgba(255, 255, 255, 0.9) !important;
     margin-bottom: 20px !important;
     font-weight: 500 !important;
-    font-family: 'Inter', sans-serif !important;
+    font-family: inherit !important;
 }
 
 .sp-ms-dot {
@@ -1307,7 +1371,7 @@
     }
 
     /* 3. Left/Right Navigation Arrows - Make bigger & more visible on mobile */
-    .nav_items_module .btn {
+    .tr-wrap .nav_items_module .btn {
         height: 32px !important;
         width: 38px !important;
         padding: 0 !important;
@@ -1322,7 +1386,7 @@
         color: #fff !important;
     }
 
-    .nav_items_module {
+    .tr-wrap .nav_items_module {
         gap: 5px !important;
     }
 
@@ -1559,7 +1623,7 @@
     border: none !important;
     outline: none !important;
     color: rgba(255, 255, 255, 0.7);
-    font-family: 'Outfit', 'Inter', sans-serif;
+    font-family: inherit;
     font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
@@ -1609,7 +1673,8 @@
 }
 
 /* Page-wide overrides to completely hide Google Translate native popups/banners */
-body {
+/* Exclude sp-scroll-locked state so iOS overlay scroll lock can set body top via JS */
+body:not(.sp-scroll-locked) {
     top: 0 !important;
 }
 
@@ -1673,7 +1738,7 @@ iframe.goog-te-banner-frame,
     border: none !important;
     outline: none !important;
     color: rgba(255, 255, 255, 0.7) !important;
-    font-family: 'Outfit', 'Inter', sans-serif !important;
+    font-family: inherit !important;
     font-size: 11px !important;
     font-weight: 700 !important;
     text-transform: uppercase !important;
@@ -1736,7 +1801,7 @@ iframe.goog-te-banner-frame,
     max-width: 100% !important;
     margin: 0 auto 30px !important;
     position: relative !important;
-    font-family: 'Inter', sans-serif;
+    font-family: inherit;
     z-index: 2147483647 !important;
     overflow: visible !important;
     display: block !important;
@@ -1775,7 +1840,7 @@ iframe.goog-te-banner-frame,
     width: 100% !important;
     box-shadow: none !important;
     box-sizing: border-box;
-    font-family: 'Inter', sans-serif;
+    font-family: inherit;
 }
 
 #sp-search-field::placeholder {
@@ -1854,6 +1919,8 @@ iframe.goog-te-banner-frame,
     max-height: 480px;
     overflow-y: auto;
     overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
     padding: 14px 0;
 }
 
@@ -1871,7 +1938,7 @@ iframe.goog-te-banner-frame,
     border-bottom: 1px solid rgba(255, 255, 255, 0.04);
     margin-bottom: 8px;
     margin-top: 14px;
-    font-family: 'Outfit', sans-serif;
+    font-family: inherit;
 }
 
 .sp-search-group:first-child .sp-search-group-header {
@@ -1938,7 +2005,7 @@ iframe.goog-te-banner-frame,
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
     box-shadow: 0 4px 15px rgba(251, 76, 1, 0.3), 0 0 1px rgba(251, 76, 1, 0.5);
     cursor: pointer;
-    font-family: 'Outfit', sans-serif;
+    font-family: inherit;
 }
 
 .sp-search-show-all-btn i {
@@ -1961,13 +2028,24 @@ iframe.goog-te-banner-frame,
     box-shadow: 0 4px 10px rgba(251, 76, 1, 0.4);
 }
 
-.sp-search-item:hover,
+.sp-search-item:hover {
+    background: rgba(255, 255, 255, 0.05) !important;
+    transform: translateX(6px) !important;
+}
+
 .sp-search-item.active,
 .sp-search-item.is-active {
-    background: rgba(255, 255, 255, 0.03) !important;
-    border-color: transparent !important;
-    transform: translateX(6px) !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+    border-radius: 6px !important;
+    border: none !important;
+    outline: none !important;
     box-shadow: none !important;
+    transform: none !important;
+}
+
+.sp-search-item.active .sp-res-title,
+.sp-search-item.is-active .sp-res-title {
+    color: #ffffff !important;
 }
 
 .sp-search-item:hover::before,
@@ -2065,7 +2143,7 @@ iframe.goog-te-banner-frame,
     font-size: 17px !important;
     font-weight: 700 !important;
     color: #ffffff !important;
-    font-family: 'Outfit', sans-serif !important;
+    font-family: inherit !important;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2257,7 +2335,7 @@ iframe.goog-te-banner-frame,
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-family: 'Inter', sans-serif;
+    font-family: inherit;
 }
 
 .sp-dym-label {
@@ -2285,7 +2363,7 @@ iframe.goog-te-banner-frame,
     flex-direction: column;
     align-items: center;
     gap: 12px;
-    font-family: 'Inter', sans-serif;
+    font-family: inherit;
 }
 
 .sp-search-no-results span {
@@ -2381,62 +2459,15 @@ iframe.goog-te-banner-frame,
 }
 
 .sp-search-clear {
-    right: 82px !important;
-}
-
-.sp-search-voice {
-    position: absolute;
     right: 48px !important;
-    top: 50%;
-    transform: translateY(-50%);
-    background: none !important;
-    border: none !important;
-    outline: none !important;
-    color: rgba(255, 255, 255, 0.4) !important;
-    cursor: pointer;
-    font-size: 16px;
-    padding: 0 !important;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    z-index: 15;
 }
 
-.sp-search-voice:hover {
-    color: #fb4c01 !important;
-    background: rgba(255, 255, 255, 0.1) !important;
-}
 
-/* Pulsing Voice Listening Animation */
-.sp-search-voice.listening {
-    color: #ef4444 !important;
-    background: rgba(239, 68, 68, 0.15) !important;
-    box-shadow: 0 0 12px rgba(239, 68, 68, 0.45);
-    animation: spMicPulse 1.4s infinite cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-@keyframes spMicPulse {
-
-    0%,
-    100% {
-        transform: translateY(-50%) scale(1);
-        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4);
-    }
-
-    50% {
-        transform: translateY(-50%) scale(1.1);
-        box-shadow: 0 0 0 8px rgba(239, 68, 68, 0);
-    }
-}
 
 /* ── Live Trending Search Tags Suggestions ── */
 .sp-trending-wrap {
     padding: 10px 20px 14px 20px;
-    font-family: 'Inter', sans-serif;
+    font-family: inherit;
     border-radius: 0;
     box-sizing: border-box;
 }
@@ -2451,7 +2482,7 @@ iframe.goog-te-banner-frame,
     display: flex;
     align-items: center;
     gap: 6px;
-    font-family: 'Outfit', sans-serif;
+    font-family: inherit;
 }
 
 .sp-trending-tags {
@@ -2473,7 +2504,7 @@ iframe.goog-te-banner-frame,
     text-decoration: none !important;
     transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
     cursor: pointer;
-    font-family: 'Inter', sans-serif;
+    font-family: inherit;
 }
 
 .sp-trending-tag:hover {
@@ -2513,8 +2544,7 @@ iframe.goog-te-banner-frame,
 }
 
 /* Custom Styled Tooltip */
-.sp-tooltip {
-}
+.sp-tooltip {}
 
 .sp-tooltip::before {
     content: attr(data-tooltip);
@@ -2536,7 +2566,7 @@ iframe.goog-te-banner-frame,
     pointer-events: none !important;
     transition: opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
     z-index: 999999 !important;
-    font-family: 'Inter', sans-serif !important;
+    font-family: inherit !important;
 }
 
 .sp-tooltip::after {
@@ -2560,6 +2590,7 @@ iframe.goog-te-banner-frame,
     transform: translateX(-50%) translateY(0) !important;
 }
 
+html.sp-adv-overlay-open,
 body.sp-adv-overlay-open {
     overflow: hidden !important;
 }
@@ -2573,6 +2604,9 @@ body.sp-adv-overlay-open {
     -webkit-backdrop-filter: blur(25px);
     opacity: 0;
     visibility: hidden;
+    pointer-events: none !important;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
     transform: scale(1.008);
     transition: opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.4s cubic-bezier(0.16, 1, 0.3, 1), transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -2580,6 +2614,7 @@ body.sp-adv-overlay-open {
 .sp-adv-overlay.open {
     opacity: 1;
     visibility: visible;
+    pointer-events: auto !important;
     transform: scale(1);
 }
 
@@ -2598,9 +2633,10 @@ body.sp-advanced-search-page {
     position: relative;
     z-index: 1 !important;
     min-height: 100vh;
-    opacity: 1;
-    visibility: visible;
-    transform: none;
+    opacity: 1 !important;
+    visibility: visible !important;
+    transform: none !important;
+    transition: none !important;
     overflow: visible;
     background: transparent !important;
 }
@@ -2613,9 +2649,11 @@ body.sp-advanced-search-page {
     margin: 16px auto !important;
     padding: 34px 28px 42px;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch; /* iOS momentum scroll inside overlay */
+    overscroll-behavior: contain;
     box-sizing: border-box !important;
     color: #fff;
-    font-family: 'Outfit', 'Inter', sans-serif;
+    font-family: inherit;
     backdrop-filter: blur(35px);
     -webkit-backdrop-filter: blur(35px);
 }
@@ -2809,8 +2847,29 @@ body.sp-advanced-search-page {
     transition: background 0.2s ease;
 }
 
-.sp-adv-sugg-item:hover {
-    background: rgba(251, 76, 1, 0.14) !important;
+.sp-main-suggestion-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 10px 14px;
+    background: transparent;
+    border: none;
+    border-left: 3px solid transparent;
+    color: #e2e8f0;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.sp-main-suggestion-item:hover,
+.sp-main-suggestion-item.active,
+.sp-adv-sugg-item:hover,
+.sp-adv-sugg-item.active {
+    background: rgba(255, 255, 255, 0.14) !important;
+    border-left: 3px solid #fb4c01 !important;
+    border-radius: 4px !important;
+    outline: none !important;
 }
 
 .sp-adv-sugg-item img {
@@ -3273,7 +3332,7 @@ body.sp-advanced-search-page {
     color: #fff !important;
     cursor: pointer;
     text-align: left;
-    font-family: 'Inter', sans-serif !important;
+    font-family: inherit !important;
     transition: background 0.2s ease !important;
 }
 
@@ -3415,7 +3474,7 @@ body.sp-advanced-search-page {
     transform: translateY(-50%);
     pointer-events: none;
     white-space: pre;
-    font-family: 'Inter', sans-serif !important;
+    font-family: inherit !important;
     font-weight: 500 !important;
     letter-spacing: normal !important;
     text-transform: none !important;

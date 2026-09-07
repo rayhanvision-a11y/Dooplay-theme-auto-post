@@ -73,16 +73,16 @@ add_action('admin_menu', function() {
 /* ── Enqueue Assets for SunPlex Studio ── */
 add_action('admin_enqueue_scripts', function($hook) {
     if (strpos($hook, 'sunplex-studio') !== false) {
-        if (get_option('sunplex_module_auto_importer', 'yes') !== 'no') {
-            wp_enqueue_style('sunplex-importer-style', plugins_url('assets/importer-style.css', __FILE__), [], time());
-            wp_enqueue_script('jquery-ui-sortable');
-            wp_enqueue_script('sunplex-importer-script', plugins_url('assets/importer-script.js', __FILE__), ['jquery', 'jquery-ui-sortable'], time(), true);
+        $css_ver = file_exists(SP_SLIDERS_PATH . 'assets/importer-style.css') ? filemtime(SP_SLIDERS_PATH . 'assets/importer-style.css') : SP_SLIDERS_VERSION;
+        $js_ver  = file_exists(SP_SLIDERS_PATH . 'assets/importer-script.js')  ? filemtime(SP_SLIDERS_PATH . 'assets/importer-script.js')  : SP_SLIDERS_VERSION;
+        wp_enqueue_style('sunplex-importer-style', plugins_url('assets/importer-style.css', __FILE__), [], $css_ver);
+        wp_enqueue_script('jquery-ui-sortable');
+        wp_enqueue_script('sunplex-importer-script', plugins_url('assets/importer-script.js', __FILE__), ['jquery', 'jquery-ui-sortable'], $js_ver, true);
 
-            wp_localize_script('sunplex-importer-script', 'sunplex_ajax', [
-                'ajax_url' => admin_url('admin-ajax.php'),
-                'nonce'    => wp_create_nonce('sunplex_importer_nonce')
-            ]);
-        }
+        wp_localize_script('sunplex-importer-script', 'sunplex_ajax', [
+            'ajax_url' => admin_url('admin-ajax.php'),
+            'nonce'    => wp_create_nonce('sunplex_importer_nonce')
+        ]);
     }
 });
 
@@ -107,8 +107,10 @@ function sp_studio_dashboard_render() {
     }
     ?>
     <style>
-        /* ── Import Premium Fonts ── */
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap');
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
 
         /* ── Core Containers ── */
         body.wp-admin,
@@ -226,7 +228,7 @@ function sp_studio_dashboard_render() {
         /* ── Unified Global Switcher Tabs ── */
         .sp-global-switcher {
             display: flex;
-            gap: 12px;
+            gap: 8px;
             margin: 0 auto 25px;
             background: #ffffff;
             padding: 8px;
@@ -234,6 +236,8 @@ function sp_studio_dashboard_render() {
             box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03);
             border: 1px solid #e2e8f0;
             width: fit-content;
+            max-width: 100%;
+            flex-wrap: wrap;
         }
 
         .sp-global-tab-btn {
@@ -341,8 +345,16 @@ function sp_studio_dashboard_render() {
             </button>
             <?php endif; ?>
             
+            <button class="sp-global-tab-btn <?php echo ($default_active === 'studio-xtream-sync') ? 'active' : ''; ?>" data-panel="studio-xtream-sync">
+                <span class="dashicons dashicons-admin-links"></span> Xtream UI Sync
+            </button>
+            
             <button class="sp-global-tab-btn <?php echo ($default_active === 'studio-global-settings') ? 'active' : ''; ?>" data-panel="studio-global-settings">
                 <span class="dashicons dashicons-admin-generic"></span> Settings
+            </button>
+
+            <button class="sp-global-tab-btn" data-panel="studio-import-log">
+                <span class="dashicons dashicons-backup" style="font-size:18px;width:18px;height:18px;"></span> Import Log
             </button>
         </div>
 
@@ -399,6 +411,41 @@ function sp_studio_dashboard_render() {
                                     <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">Select how many seconds before the video ends to trigger the next episode card.</p>
                                 </td>
                             </tr>
+                            <tr>
+                                <th scope="row" style="padding-left:0; font-weight:600; color:#0f172a;">Player Buffer Time</th>
+                                <td>
+                                    <?php 
+                                    $buffer_time = get_option('sunplex_player_buffer_time', 60); 
+                                    $preset_values = array(30, 40, 50, 60, 120, 150, 300);
+                                    $is_custom_buffer = !in_array(intval($buffer_time), $preset_values);
+                                    ?>
+                                    <div style="display:flex; align-items:center; gap:10px;">
+                                        <select id="player-buffer-time" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:8px 12px; font-size:13px; min-width:200px;">
+                                            <option value="30" <?php selected($buffer_time, 30); ?>>30 Seconds</option>
+                                            <option value="40" <?php selected($buffer_time, 40); ?>>40 Seconds</option>
+                                            <option value="50" <?php selected($buffer_time, 50); ?>>50 Seconds</option>
+                                            <option value="60" <?php selected($buffer_time, 60); ?>>60 Seconds (Default)</option>
+                                            <option value="120" <?php selected($buffer_time, 120); ?>>120 Seconds (2 Minutes)</option>
+                                            <option value="150" <?php selected($buffer_time, 150); ?>>150 Seconds (2.5 Minutes)</option>
+                                            <option value="300" <?php selected($buffer_time, 300); ?>>300 Seconds (5 Minutes)</option>
+                                            <option value="custom" <?php echo $is_custom_buffer ? 'selected' : ''; ?>>Custom Seconds (Type Value)</option>
+                                        </select>
+                                        <input type="number" id="player-buffer-time-custom" value="<?php echo esc_attr($buffer_time); ?>" min="5" max="3600" style="width:120px; height:36px; padding:0 10px; border-radius:8px; border:1px solid #cbd5e1; font-size:13px; font-weight:700; color:#0f172a; <?php echo $is_custom_buffer ? '' : 'display:none;'; ?>" placeholder="e.g. 300" />
+                                    </div>
+                                    <script type="text/javascript">
+                                    jQuery(document).ready(function($) {
+                                        $('#player-buffer-time').on('change', function() {
+                                            if ($(this).val() === 'custom') {
+                                                $('#player-buffer-time-custom').show().focus();
+                                            } else {
+                                                $('#player-buffer-time-custom').hide().val($(this).val());
+                                            }
+                                        });
+                                    });
+                                    </script>
+                                    <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">Select or type the target pre-buffer duration (in seconds) that the video player will load ahead of the current playback position.</p>
+                                </td>
+                            </tr>
                             <tr style="border-top: 1px solid #f1f5f9;">
                                 <th scope="row" style="padding-left:0; font-weight:600; color:#0f172a; width:200px; padding-top:20px;">10s Forward/Rewind Buttons</th>
                                 <td style="padding-top:20px;">
@@ -430,10 +477,31 @@ function sp_studio_dashboard_render() {
                                 </td>
                             </tr>
                             <tr>
+                                <th scope="row" style="padding-left:0; font-weight:600; color:#0f172a; width:200px;">Full Track Names</th>
+                                <td>
+                                    <?php $enable_full_names = get_option('sunplex_player_full_names', 'no'); ?>
+                                    <div style="display:flex; gap:20px; align-items:center;">
+                                        <label style="font-size:13px; color:#334155; cursor:pointer; display:flex; align-items:center; gap:6px;">
+                                            <input type="radio" name="player_full_names" value="yes" <?php checked($enable_full_names, 'yes'); ?>> Show Full Names (e.g. English, Hindi)
+                                        </label>
+                                        <label style="font-size:13px; color:#334155; cursor:pointer; display:flex; align-items:center; gap:6px;">
+                                            <input type="radio" name="player_full_names" value="no" <?php checked($enable_full_names, 'no'); ?>> Show Short Names (Default)
+                                        </label>
+                                    </div>
+                                    <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">Toggle whether the player displays full language names (e.g., 'English', 'Hindi') instead of manifest-provided short names (e.g., 'eng a1', 'hin a2') for subtitle and audio tracks.</p>
+                                </td>
+                            </tr>
+                            <tr>
                                 <th scope="row" style="padding-left:0; font-weight:600; color:#0f172a; width:200px;">Pre/Post-Roll Ads System</th>
                                 <td>
-                                    <?php $enable_ads_system = get_option('sunplex_player_ads_system', 'yes'); ?>
-                                    <div style="display:flex; gap:20px; align-items:center;">
+                                    <?php 
+                                    $enable_ads_system = get_option('sunplex_player_ads_system', 'yes'); 
+                                    $pre_ads = get_option('sunplex_pre_ads', []);
+                                    $post_ads = get_option('sunplex_post_ads', []);
+                                    if (!is_array($pre_ads)) $pre_ads = [];
+                                    if (!is_array($post_ads)) $post_ads = [];
+                                    ?>
+                                    <div style="display:flex; gap:20px; align-items:center; margin-bottom:15px;">
                                         <label style="font-size:13px; color:#334155; cursor:pointer; display:flex; align-items:center; gap:6px;">
                                             <input type="radio" name="player_ads_system" value="yes" <?php checked($enable_ads_system, 'yes'); ?>> Enable Ads Integration
                                         </label>
@@ -441,16 +509,318 @@ function sp_studio_dashboard_render() {
                                             <input type="radio" name="player_ads_system" value="no" <?php checked($enable_ads_system, 'no'); ?>> Disable Ads
                                         </label>
                                     </div>
-                                    <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">Toggle whether the player fetches and injects pre-roll and post-roll video advertisements.</p>
+                                    <p class="description" style="margin-top:8px; color:#64748b; font-size:12px; margin-bottom: 20px;">Toggle whether the player fetches and injects pre-roll and post-roll video advertisements.</p>
+
+                                    <!-- Custom Ad Video URLs Fields -->
+                                    <div class="sp-ads-config-wrapper" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:20px; max-width:650px;">
+                                        
+                                        <!-- Pre-roll section -->
+                                        <div style="margin-bottom:20px;">
+                                            <label style="display:block; font-weight:700; color:#1e293b; font-size:13px; margin-bottom:8px;">Pre-roll Ad Video URLs (M3U8/MP4)</label>
+                                            <div id="sp-pre-ads-container">
+                                                <?php
+                                                if (empty($pre_ads)) $pre_ads[] = '';
+                                                foreach ($pre_ads as $url) {
+                                                ?>
+                                                <div class="sp-ad-input-row" style="display:flex; gap:10px; margin-bottom:8px; align-items:center;">
+                                                    <input type="text" name="pre_ads[]" value="<?php echo esc_attr($url); ?>" placeholder="https://stream.sunplex.net/.../index.m3u8" style="flex-grow:1; height:34px; border:1px solid #cbd5e1; border-radius:6px; padding:0 12px; font-size:12px;">
+                                                    <button type="button" class="button" onclick="this.parentNode.remove()" style="background:#ef4444; border-color:#ef4444; color:#ffffff; height:34px; border-radius:6px; line-height:32px;">Remove</button>
+                                                </div>
+                                                <?php } ?>
+                                            </div>
+                                            <button type="button" class="button" id="sp-add-pre-ad-btn" style="background:#f1f5f9; border-color:#cbd5e1; color:#334155; font-size:12px; font-weight:600; border-radius:6px; height:32px;">+ Add Pre-roll Ad URL</button>
+                                        </div>
+
+                                        <!-- Post-roll section -->
+                                        <div>
+                                            <label style="display:block; font-weight:700; color:#1e293b; font-size:13px; margin-bottom:8px;">Post-roll Ad Video URLs (M3U8/MP4)</label>
+                                            <div id="sp-post-ads-container">
+                                                <?php
+                                                if (empty($post_ads)) $post_ads[] = '';
+                                                foreach ($post_ads as $url) {
+                                                ?>
+                                                <div class="sp-ad-input-row" style="display:flex; gap:10px; margin-bottom:8px; align-items:center;">
+                                                    <input type="text" name="post_ads[]" value="<?php echo esc_attr($url); ?>" placeholder="https://stream.sunplex.net/.../index.m3u8" style="flex-grow:1; height:34px; border:1px solid #cbd5e1; border-radius:6px; padding:0 12px; font-size:12px;">
+                                                    <button type="button" class="button" onclick="this.parentNode.remove()" style="background:#ef4444; border-color:#ef4444; color:#ffffff; height:34px; border-radius:6px; line-height:32px;">Remove</button>
+                                                </div>
+                                                <?php } ?>
+                                            </div>
+                                            <button type="button" class="button" id="sp-add-post-ad-btn" style="background:#f1f5f9; border-color:#cbd5e1; color:#334155; font-size:12px; font-weight:600; border-radius:6px; height:32px;">+ Add Post-roll Ad URL</button>
+                                        </div>
+
+                                    </div>
+
+                                    <script>
+                                    document.addEventListener('DOMContentLoaded', function(){
+                                        var preBtn = document.getElementById('sp-add-pre-ad-btn');
+                                        if (preBtn) {
+                                            preBtn.addEventListener('click', function(){
+                                                var container = document.getElementById('sp-pre-ads-container');
+                                                if (container) {
+                                                    container.insertAdjacentHTML('beforeend', `
+                                                        <div class="sp-ad-input-row" style="display:flex; gap:10px; margin-bottom:8px; align-items:center;">
+                                                            <input type="text" name="pre_ads[]" placeholder="https://stream.sunplex.net/.../index.m3u8" style="flex-grow:1; height:34px; border:1px solid #cbd5e1; border-radius:6px; padding:0 12px; font-size:12px;">
+                                                            <button type="button" class="button" onclick="this.parentNode.remove()" style="background:#ef4444; border-color:#ef4444; color:#ffffff; height:34px; border-radius:6px; line-height:32px;">Remove</button>
+                                                        </div>
+                                                    `);
+                                                }
+                                            });
+                                        }
+
+                                        var postBtn = document.getElementById('sp-add-post-ad-btn');
+                                        if (postBtn) {
+                                            postBtn.addEventListener('click', function(){
+                                                var container = document.getElementById('sp-post-ads-container');
+                                                if (container) {
+                                                    container.insertAdjacentHTML('beforeend', `
+                                                        <div class="sp-ad-input-row" style="display:flex; gap:10px; margin-bottom:8px; align-items:center;">
+                                                            <input type="text" name="post_ads[]" placeholder="https://stream.sunplex.net/.../index.m3u8" style="flex-grow:1; height:34px; border:1px solid #cbd5e1; border-radius:6px; padding:0 12px; font-size:12px;">
+                                                            <button type="button" class="button" onclick="this.parentNode.remove()" style="background:#ef4444; border-color:#ef4444; color:#ffffff; height:34px; border-radius:6px; line-height:32px;">Remove</button>
+                                                        </div>
+                                                    `);
+                                                }
+                                            });
+                                        }
+                                    });
+                                    </script>
                                 </td>
                             </tr>
                         </table>
                         <button class="button button-primary save-settings-btn-trigger" style="margin-top:25px; background:#fb4c01; border-color:#fb4c01; border-radius:8px; padding:10px 28px; height:auto; font-size:13px; font-weight:700; box-shadow: 0 4px 12px rgba(251, 76, 1, 0.2); transition: 0.2s; cursor:pointer; color:#ffffff;">Save Settings</button>
                     </div>
+
+                    <!-- JW Player 8 & GeoLite2 Management Grid (50% / 50% Layout) -->
+                    <div style="display:flex; flex-wrap:wrap; gap:25px; margin-top:35px; align-items:stretch;">
+                        
+                        <!-- Left Column (50% Width): JW Player 8 Self-Hosted Mirror Manager -->
+                        <div class="sunplex-card" style="flex:1; min-width:340px; background:#ffffff; border:1px solid #e2e8f0; border-radius:18px; padding:30px; box-shadow:0 10px 30px -10px rgba(0,0,0,0.04); font-family:'Outfit',sans-serif; display:flex; flex-direction:column; justify-content:space-between;">
+                            <div>
+                                <div style="display:flex; align-items:center; gap:16px; margin-bottom:20px; border-bottom:1px solid #f1f5f9; padding-bottom:16px;">
+                                    <div style="width:44px; height:44px; border-radius:12px; background:rgba(251,76,1,0.08); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                                        <svg style="width:22px; height:22px; color:#fb4c01;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                            <polyline points="7 10 12 15 17 10"></polyline>
+                                            <line x1="12" y1="15" x2="12" y2="3"></line>
+                                        </svg>
+                                    </div>
+                                    <div>
+                                        <h3 style="font-family:'Outfit',sans-serif; font-size:18px; font-weight:800; color:#0f172a; margin:0 0 4px 0; line-height:1.2;">
+                                            JW Player 8 Self-Hosted Mirror Manager
+                                        </h3>
+                                        <p class="description" style="color:#64748b; font-size:12px; line-height:1.4; margin:0;">
+                                            Download, switch, and configure JW Player 8 locally.
+                                        </p>
+                                    </div>
+                                </div>
+                                
+                                <!-- Target Version and Local Version Configuration Grid -->
+                                <div style="display:flex; flex-direction:column; gap:16px; margin-bottom:20px; border-bottom:1px dashed #e2e8f0; padding-bottom:20px;">
+                                    <div>
+                                        <label style="font-size:12px; font-weight:700; color:#334155; display:block; margin-bottom:6px;">Select Locally Downloaded Version</label>
+                                        <div style="display:flex; gap:10px; align-items:center;">
+                                            <div style="position:relative; flex:1;">
+                                                <select id="jw-local-version-select" style="width:100%; height:38px; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:0 36px 0 12px; font-size:12px; font-weight:700; color:#1e293b; -webkit-appearance:none; -moz-appearance:none; appearance:none; background-image:url(&quot;data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E&quot;); background-position:right 10px center; background-repeat:no-repeat; background-size:16px; cursor:pointer; transition:all 0.2s;">
+                                                    <?php 
+                                                    $local_versions = sunplex_get_local_player_versions();
+                                                    $active_version = get_option('sunplex_jw_player_version', '8.49.0');
+                                                    if (empty($local_versions)) {
+                                                        echo '<option value="">(No local folders found)</option>';
+                                                    } else {
+                                                        foreach ($local_versions as $lv) {
+                                                            $selected = ($lv === $active_version) ? 'selected' : '';
+                                                            echo '<option value="' . esc_attr($lv) . '" ' . $selected . '>' . esc_html($lv) . ($lv === $active_version ? ' (Active)' : '') . '</option>';
+                                                        }
+                                                    }
+                                                    ?>
+                                                </select>
+                                            </div>
+                                            <button type="button" id="jw-activate-local-btn" class="button button-secondary" style="height:38px; border-radius:8px; font-size:12px; font-weight:800; background:#0f172a; border:1px solid #0f172a; color:#ffffff; cursor:pointer; padding:0 18px; margin:0;" <?php echo empty($local_versions) ? 'disabled' : ''; ?>>
+                                                Activate
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label style="font-size:12px; font-weight:700; color:#334155; display:block; margin-bottom:6px;">Target Version to Download</label>
+                                        <input type="text" id="jw-target-version-input" value="<?php echo esc_attr(get_option('sunplex_jw_player_version', '8.49.0')); ?>" style="width:100%; height:38px; padding:0 12px; border-radius:8px; border:1px solid #cbd5e1; font-size:12px; font-weight:700; color:#1e293b;" placeholder="e.g. 8.49.0" />
+                                    </div>
+                                </div>
+
+                                <!-- Status bar and Action buttons row -->
+                                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:15px; display:flex; flex-direction:column; gap:14px; margin-bottom:15px;">
+                                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                                        <div>
+                                            <span style="font-size:10px; font-weight:800; text-transform:uppercase; color:#64748b; letter-spacing:1px; display:block; margin-bottom:4px;">Active Version</span>
+                                            <div style="display:inline-flex; align-items:center; gap:6px; background:#f1f5f9; border:1px solid #e2e8f0; border-radius:20px; padding:3px 10px;">
+                                                <span style="width:6px; height:6px; border-radius:50%; background:#22c55e; display:block;"></span>
+                                                <strong id="jw-current-version-lbl" style="font-family:'Outfit',sans-serif; font-size:12px; color:#0f172a; font-weight:800;"><?php echo esc_html(get_option('sunplex_jw_player_version', '8.49.0')); ?></strong>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <span style="font-size:10px; font-weight:800; text-transform:uppercase; color:#64748b; letter-spacing:1px; display:block; margin-bottom:4px;">Latest CDN</span>
+                                            <div style="display:inline-flex; align-items:center; gap:6px; background:#f1f5f9; border:1px solid #e2e8f0; border-radius:20px; padding:3px 10px;">
+                                                <strong id="jw-latest-version-lbl" style="font-family:'Outfit',sans-serif; font-size:12px; color:#64748b; font-weight:800;">Unknown</strong>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <span style="font-size:10px; font-weight:800; text-transform:uppercase; color:#64748b; letter-spacing:1px; display:block; margin-bottom:4px;">Health</span>
+                                            <div id="jw-health-badge" style="display:inline-flex; align-items:center; gap:6px; background:rgba(148,163,184,0.08); border:1px solid rgba(148,163,184,0.15); border-radius:20px; padding:3px 10px;">
+                                                <span id="jw-health-badge-dot" style="width:6px; height:6px; border-radius:50%; background:#94a3b8; display:block;"></span>
+                                                <span id="jw-health-status-lbl" style="font-size:11px; font-weight:700; color:#475569; font-family:'Outfit',sans-serif;">Checking...</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div style="display:flex; gap:10px; align-items:center;">
+                                        <button type="button" id="jw-check-update-btn" class="button" style="flex:1; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; font-size:12px; font-weight:800; height:36px; color:#334155; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; margin:0;">
+                                            <svg style="width:13px; height:13px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg> Check Updates
+                                        </button>
+                                        <button type="button" id="jw-download-update-btn" class="button button-primary" style="flex:1; background:#fb4c01; border-color:#fb4c01; border-radius:8px; font-size:12px; font-weight:800; height:36px; color:#ffffff; cursor:pointer; display:none; align-items:center; justify-content:center; gap:6px; margin:0;">
+                                            <svg style="width:13px; height:13px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg> Download & Sync
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Update Progress Terminal Console -->
+                                <div id="jw-update-progress-card" style="display:none; background:#090d16; border:1px solid #1e293b; border-radius:12px; padding:16px; font-family:'Fira Code',Consolas,Monaco,monospace; color:#38bdf8; margin-top:15px;">
+                                    <div style="display:flex; gap:6px; margin-bottom:10px; border-bottom:1px solid #1e293b; padding-bottom:8px; align-items:center;">
+                                        <span id="jw-progress-status-lbl" style="font-weight:700; font-size:11px; color:#f8fafc; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Preparing Update...</span>
+                                        <span id="jw-progress-percent-lbl" style="font-weight:700; font-size:11px; color:#38bdf8; text-align:right;">0%</span>
+                                    </div>
+                                    <div style="background:#1e293b; height:4px; border-radius:2px; overflow:hidden; margin-bottom:12px;">
+                                        <div id="jw-progress-bar-fill" class="jw-bar-fill" style="background:#fb4c01; height:100%; width:0%; transition:width 0.2s ease;"></div>
+                                    </div>
+                                    <div id="jw-progress-log" style="height:110px; overflow-y:auto; font-size:11px; line-height:1.6; color:#94a3b8;">
+                                        <div style="color:#38bdf8;">[system] Ready to update JW Player...</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right Column (50% Width): GeoLite2 Database (.mmdb) Manager -->
+                        <div class="sunplex-card" style="flex:1; min-width:340px; background:#ffffff; border:1px solid #e2e8f0; border-radius:18px; padding:30px; box-shadow:0 10px 30px -10px rgba(0,0,0,0.04); font-family:'Outfit',sans-serif; display:flex; flex-direction:column; justify-content:space-between;">
+                            <div>
+                                <div style="display:flex; align-items:center; gap:16px; margin-bottom:20px; border-bottom:1px solid #f1f5f9; padding-bottom:16px;">
+                                    <div style="width:44px; height:44px; border-radius:12px; background:rgba(37,99,235,0.08); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                                        <svg style="width:22px; height:22px; color:#2563eb;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <circle cx="12" cy="12" r="10"></circle>
+                                            <line x1="2" y1="12" x2="22" y2="12"></line>
+                                            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                                        </svg>
+                                    </div>
+                                    <div>
+                                        <h3 style="font-family:'Outfit',sans-serif; font-size:18px; font-weight:800; color:#0f172a; margin:0 0 4px 0; line-height:1.2;">
+                                            GeoLite2 Database (.mmdb)
+                                        </h3>
+                                        <p class="description" style="color:#64748b; font-size:12px; line-height:1.4; margin:0;">
+                                            Manage MaxMind GeoLite2 country database for routing.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <!-- MaxMind License Key -->
+                                <div style="margin-bottom:20px;">
+                                    <label style="font-size:12px; font-weight:700; color:#334155; display:block; margin-bottom:6px;">MaxMind License Key</label>
+                                    <input type="text" id="maxmind-license-key" value="<?php echo esc_attr(get_option('sunplex_maxmind_license_key', '')); ?>" style="width:100%; height:38px; padding:0 12px; border-radius:8px; border:1px solid #cbd5e1; font-size:12px; font-weight:700; color:#1e293b;" placeholder="Enter your MaxMind License Key..." />
+                                    <p class="description" style="margin-top:6px; color:#94a3b8; font-size:11px; line-height:1.4;">Enter key for official daily updates. If empty, mirror is used.</p>
+                                </div>
+
+                                <!-- GeoLite2 Status Area -->
+                                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:16px; margin-bottom:20px;">
+                                    <div style="font-size:10px; font-weight:800; text-transform:uppercase; color:#64748b; letter-spacing:1px; margin-bottom:6px;">Database Status</div>
+                                    <div id="sp-geolite-status-area" style="display:inline-flex; align-items:center; gap:8px; font-weight:700; font-size:12px; margin-bottom:12px;">
+                                        <span class="dashicons dashicons-update spin" style="color:#64748b;"></span> Checking database status...
+                                    </div>
+
+                                    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
+                                        <input type="file" id="sp-geolite-file" accept=".mmdb" style="display:none;" onchange="spGeoLiteFileSelected(this);" />
+                                        <button type="button" class="button" onclick="jQuery('#sp-geolite-file').click();" style="height:36px; border-radius:8px; font-weight:700; background:#ffffff; border:1px solid #cbd5e1; color:#334155; font-size:12px;">Choose .mmdb File</button>
+                                        <span id="sp-geolite-filename" style="font-size:11px; color:#64748b; font-style:italic;">No file selected</span>
+                                        <button type="button" id="sp-geolite-upload-btn" class="button button-primary" onclick="spUploadGeoLite(this);" style="display:none; background:#10b981; border-color:#10b981; border-radius:8px; font-weight:700; height:36px; font-size:12px;">Upload Database</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Auto-Download Button -->
+                            <div style="margin-top:auto;">
+                                <button type="button" id="sp-geolite-auto-btn" class="button" onclick="spAutoDownloadGeoLite(this);" style="width:100%; height:40px; background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%); color: #ffffff; border: none; border-radius: 8px; padding: 0 16px; font-weight: 800; font-family: 'Outfit', sans-serif; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2); transition: all 0.3s ease;">
+                                    <span class="dashicons dashicons-update" style="font-size: 15px; width: 15px; height: 15px; display: inline-flex; align-items: center; justify-content: center; margin: 0;"></span>
+                                    Auto-Download & Replace (.mmdb)
+                                </button>
+                            </div>
+                        </div>
+
+                    </div>
+
                 </div>
             </div>
         </div>
         <?php endif; ?>
+
+        <!-- ── Panel: Xtream UI Sync Settings ── -->
+        <div id="panel-studio-xtream-sync" class="sp-studio-panel <?php echo ($default_active === 'studio-xtream-sync') ? 'active' : ''; ?>">
+            <div class="wrap sunplex-importer-wrapper" style="max-width:none; margin:0;">
+                <div class="sunplex-tab-content active" style="display:block; padding:0;">
+                    <div class="sunplex-card" style="background:#ffffff; border:1px solid #e2e8f0; border-radius:16px; padding:30px; box-shadow:0 4px 20px rgba(0,0,0,0.02);">
+                        <h3 style="font-family:'Outfit',sans-serif; font-size:20px; font-weight:700; color:#0f172a; margin:0 0 20px 0; display:flex; align-items:center; gap:8px;">
+                            <span class="dashicons dashicons-admin-links" style="font-size:22px; width:22px; height:22px; color:#fb4c01;"></span>
+                            Xtream UI (XUI.ONE) Sync Settings
+                        </h3>
+                        <p style="color:#64748b; font-size:13px; margin:0 0 24px 0;">Configure automatic synchronization of your published movies with your XUI.ONE panel streaming database.</p>
+                        
+                        <table class="form-table">
+                            <tr>
+                                <th scope="row" style="padding-left:0; font-weight:600; color:#0f172a; width:200px;">Xtream UI Sync Status</th>
+                                <td>
+                                    <?php $xtream_sync_enabled = get_option('sunplex_xtream_sync_enabled', 'no'); ?>
+                                    <label style="font-size:13px; color:#334155; cursor:pointer; display:flex; align-items:center; gap:8px; font-weight: 600;">
+                                        <input type="checkbox" id="xtream-sync-enabled" <?php checked($xtream_sync_enabled, 'yes'); ?> value="yes"> Enable Auto-Sync to XUI.ONE Panel
+                                    </label>
+                                    <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">When enabled, checking the sync checkbox on a movie edit screen will automatically post it to XUI.ONE upon publish/update.</p>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th scope="row" style="padding-left:0; font-weight:600; color:#0f172a; width:200px;">XUI.ONE Panel Base URL</th>
+                                <td>
+                                    <input type="text" id="xtream-api-url" value="<?php echo esc_attr(get_option('sunplex_xtream_api_url', '')); ?>" style="width:100%; max-width:450px; height:36px; padding:6px 10px; border-radius:6px; border:1px solid #cbd5e1; font-size:13px;" placeholder="e.g. http://your-panel-domain:9000" />
+                                    <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">The base URL of your XUI.ONE panel dashboard, including port if applicable.</p>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th scope="row" style="padding-left:0; font-weight:600; color:#0f172a; width:200px;">Admin API Access Code</th>
+                                <td>
+                                    <div style="position:relative; display:inline-block; width:100%; max-width:450px;">
+                                        <input type="password" id="xtream-access-code" autocomplete="new-password" value="<?php echo esc_attr(get_option('sunplex_xtream_access_code', '')); ?>" style="width:100%; height:36px; padding:6px 40px 6px 10px; border-radius:6px; border:1px solid #cbd5e1; font-size:13px; box-sizing:border-box;" placeholder="Access Code from XUI Settings" />
+                                        <span class="dashicons dashicons-visibility" id="toggle-xtream-code" style="position:absolute; right:12px; top:50%; transform:translateY(-50%); cursor:pointer; color:#64748b; font-size:18px; width:18px; height:18px;"></span>
+                                    </div>
+                                    <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">Get this from XUI panel under <strong>Management &gt; Access Control &gt; Access Codes</strong>.</p>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th scope="row" style="padding-left:0; font-weight:600; color:#0f172a; width:200px;">Admin API Key</th>
+                                <td>
+                                    <div style="position:relative; display:inline-block; width:100%; max-width:450px;">
+                                        <input type="password" id="xtream-api-key" autocomplete="new-password" value="<?php echo esc_attr(get_option('sunplex_xtream_api_key', '')); ?>" style="width:100%; height:36px; padding:6px 40px 6px 10px; border-radius:6px; border:1px solid #cbd5e1; font-size:13px; box-sizing:border-box;" placeholder="API Key from XUI Profile" />
+                                        <span class="dashicons dashicons-visibility" id="toggle-xtream-key" style="position:absolute; right:12px; top:50%; transform:translateY(-50%); cursor:pointer; color:#64748b; font-size:18px; width:18px; height:18px;"></span>
+                                    </div>
+                                    <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">Get this from your Admin Profile page inside the XUI panel.</p>
+                                </td>
+                            </tr>
+                        </table>
+                        
+                        <div style="margin-top:25px; display:flex; gap:16px;">
+                            <button type="button" class="button button-primary save-settings-btn-trigger" style="background:#fb4c01; border-color:#fb4c01; border-radius:8px; padding:10px 28px; height:auto; font-size:13px; font-weight:700; box-shadow: 0 4px 12px rgba(251, 76, 1, 0.2); transition: 0.2s; cursor:pointer; color:#ffffff;">Save Settings</button>
+                            <button type="button" id="xtream-test-conn-btn" class="button" style="background:#f1f5f9; border-color:#cbd5e1; color:#334155; border-radius:8px; padding:10px 24px; height:auto; font-size:13px; font-weight:700; cursor:pointer;">Test API Connection</button>
+                        </div>
+                        
+                        <!-- Test Connection Result Area -->
+                        <div id="xtream-test-result-card" style="display:none; background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:20px; margin-top:25px; font-family:'Inter',sans-serif;">
+                            <div style="font-weight:700; font-size:14px; margin-bottom:10px; display:flex; align-items:center; gap:6px;" id="xtream-test-title">Testing Connection...</div>
+                            <pre id="xtream-test-details" style="background:#0f172a; color:#38bdf8; padding:12px; border-radius:6px; font-family:monospace; font-size:12px; line-height:1.5; overflow-x:auto; margin:0; max-height:200px;"></pre>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
 
         <!-- ── Panel 3: Global Settings ── -->
         <div id="panel-studio-global-settings" class="sp-studio-panel <?php echo ($default_active === 'studio-global-settings') ? 'active' : ''; ?>">
@@ -468,6 +838,10 @@ function sp_studio_dashboard_render() {
                                     <div style="position:relative; display:inline-block; width:100%; max-width:450px;">
                                         <input type="password" id="tmdb-api-key" autocomplete="new-password" class="regular-text" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 40px 10px 10px; font-size:13px; width:100%; box-sizing:border-box;" value="<?php echo esc_attr(get_option('sunplex_tmdb_key')); ?>" placeholder="Enter your TMDB API Key">
                                         <span class="dashicons dashicons-visibility" id="toggle-tmdb-key" style="position:absolute; right:12px; top:50%; transform:translateY(-50%); cursor:pointer; color:#64748b; font-size:18px; width:18px; height:18px;"></span>
+                                    </div>
+                                    <div style="margin-top:10px; display:flex; align-items:center; gap:10px;">
+                                        <button type="button" id="tmdb-test-btn" class="button" style="background:#0f172a; color:#fff; border:none; border-radius:8px; padding:7px 16px; font-size:12px; font-weight:600; cursor:pointer;">Test Connection</button>
+                                        <span id="tmdb-test-result" style="font-size:12px; font-weight:600;"></span>
                                     </div>
                                     <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">Get your API key from <a href="https://www.themoviedb.org/settings/api" target="_blank" style="color:#fb4c01; text-decoration:none; font-weight:600;">TheMovieDB</a></p>
                                 </td>
@@ -558,36 +932,6 @@ function sp_studio_dashboard_render() {
                                 </td>
                             </tr>
                             <tr>
-                                <th scope="row" style="padding-left:0; font-weight:600; color:#0f172a;">Global Language Switcher</th>
-                                <td>
-                                    <?php $show_lang = get_option('sunplex_show_language_switcher', 'yes'); ?>
-                                    <div style="display:flex; gap:20px; align-items:center;">
-                                        <label style="font-size:13px; color:#334155; cursor:pointer; display:flex; align-items:center; gap:6px;">
-                                            <input type="radio" name="show_language_switcher" value="yes" <?php checked($show_lang, 'yes'); ?>> Enable Switcher (Show Floating Button)
-                                        </label>
-                                        <label style="font-size:13px; color:#334155; cursor:pointer; display:flex; align-items:center; gap:6px;">
-                                            <input type="radio" name="show_language_switcher" value="no" <?php checked($show_lang, 'no'); ?>> Disable Switcher (Hide Globally)
-                                        </label>
-                                    </div>
-                                    <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">Toggle whether the floating bottom-right language switcher switch [ EN | বাংলা ] is displayed to website visitors.</p>
-                                </td>
-                            </tr>
-                            <tr>
-                                <th scope="row" style="padding-left:0; font-weight:600; color:#0f172a;">Voice Search Button</th>
-                                <td>
-                                    <?php $show_voice = get_option('sunplex_show_voice_search', 'yes'); ?>
-                                    <div style="display:flex; gap:20px; align-items:center;">
-                                        <label style="font-size:13px; color:#334155; cursor:pointer; display:flex; align-items:center; gap:6px;">
-                                            <input type="radio" name="show_voice_search" value="yes" <?php checked($show_voice, 'yes'); ?>> Enable Voice Search (Show Microphone Icon)
-                                        </label>
-                                        <label style="font-size:13px; color:#334155; cursor:pointer; display:flex; align-items:center; gap:6px;">
-                                            <input type="radio" name="show_voice_search" value="no" <?php checked($show_voice, 'no'); ?>> Disable Voice Search (Hide Globally)
-                                        </label>
-                                    </div>
-                                    <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">Toggle whether the microphone icon and voice-to-text search feature are active in the live search bar, overlay, and standalone pages.</p>
-                                </td>
-                            </tr>
-                            <tr>
                                 <th scope="row" style="padding-left:0; font-weight:600; color:#0f172a;">Search Synonyms / Aliases</th>
                                 <td>
                                     <?php $synonyms = get_option('sunplex_search_synonyms', ''); ?>
@@ -660,6 +1004,7 @@ function sp_studio_dashboard_render() {
                                     <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">Toggle which modules of the plugin are active. Deactivating a module turns off its code execution, enqueued assets, shortcodes, and dashboard interface tab.</p>
                                 </td>
                             </tr>
+
                             <tr>
                                 <th scope="row" style="padding-left:0; font-weight:600; color:#0f172a;">Slider Cache Management</th>
                                 <td>
@@ -672,6 +1017,61 @@ function sp_studio_dashboard_render() {
                             </tr>
                         </table>
                         <button id="save-settings-btn" class="button button-primary save-settings-btn-trigger" style="margin-top:25px; background:#fb4c01; border-color:#fb4c01; border-radius:8px; padding:10px 28px; height:auto; font-size:13px; font-weight:700; box-shadow: 0 4px 12px rgba(251, 76, 1, 0.2); transition: 0.2s; cursor:pointer; color:#ffffff;">Save Settings</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── Panel: Import Log ── -->
+        <div id="panel-studio-import-log" class="sp-studio-panel">
+            <div class="wrap sunplex-importer-wrapper" style="max-width:none; margin:0;">
+                <div class="sunplex-tab-content active" style="display:block; padding:0;">
+                    <div class="sunplex-card" style="background:#ffffff; border:1px solid #e2e8f0; border-radius:16px; padding:30px; box-shadow:0 4px 20px rgba(0,0,0,0.02);">
+
+                        <!-- Header row -->
+                        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:24px; flex-wrap:wrap; gap:16px;">
+                            <div style="display:flex; align-items:center; gap:12px;">
+                                <div style="width:44px; height:44px; background:linear-gradient(135deg,#fb4c01 0%,#f97316 100%); border-radius:12px; display:flex; align-items:center; justify-content:center; flex-shrink:0; box-shadow:0 4px 12px rgba(251,76,1,0.25);">
+                                    <span class="dashicons dashicons-backup" style="color:#fff; font-size:22px; width:22px; height:22px; line-height:22px;"></span>
+                                </div>
+                                <div>
+                                    <h3 style="font-family:'Outfit',sans-serif; font-size:20px; font-weight:700; color:#0f172a; margin:0 0 2px;">Import Activity Log</h3>
+                                    <p style="margin:0; font-size:12px; color:#94a3b8;">Last <?php echo SP_LOG_MAX; ?> imports are recorded automatically.</p>
+                                </div>
+                            </div>
+                            <div style="display:flex; gap:10px; align-items:center;">
+                                <button type="button" id="sp-log-refresh-btn" style="display:inline-flex; align-items:center; gap:6px; background:#f1f5f9; border:1px solid #e2e8f0; color:#334155; border-radius:8px; padding:8px 16px; font-size:12px; font-weight:600; cursor:pointer; font-family:'Inter',sans-serif; transition:all .2s;">
+                                    <span class="dashicons dashicons-update" style="font-size:15px; width:15px; height:15px; line-height:15px;"></span> Refresh
+                                </button>
+                                <button type="button" id="sp-log-clear-btn" style="display:inline-flex; align-items:center; gap:6px; background:#fff0f0; border:1px solid #fecaca; color:#dc2626; border-radius:8px; padding:8px 16px; font-size:12px; font-weight:600; cursor:pointer; font-family:'Inter',sans-serif; transition:all .2s;">
+                                    <span class="dashicons dashicons-trash" style="font-size:15px; width:15px; height:15px; line-height:15px;"></span> Clear Log
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Log table -->
+                        <div style="border:1px solid #e2e8f0; border-radius:12px; overflow:hidden;">
+                            <table style="width:100%; border-collapse:collapse; font-size:13px; font-family:'Inter',sans-serif;">
+                                <thead>
+                                    <tr style="background:#f8fafc; border-bottom:2px solid #e2e8f0;">
+                                        <th style="padding:12px 16px; text-align:left; color:#64748b; font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.6px; width:170px;">Time</th>
+                                        <th style="padding:12px 16px; text-align:left; color:#64748b; font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.6px; width:80px;">Type</th>
+                                        <th style="padding:12px 16px; text-align:left; color:#64748b; font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.6px;">Title</th>
+                                        <th style="padding:12px 16px; text-align:left; color:#64748b; font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.6px; width:90px;">Status</th>
+                                        <th style="padding:12px 16px; text-align:left; color:#64748b; font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.6px;">Detail / URL</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="sp-import-log-tbody">
+                                    <tr>
+                                        <td colspan="5" style="text-align:center; padding:40px; color:#94a3b8;">
+                                            <span class="dashicons dashicons-backup" style="font-size:36px; width:36px; height:36px; display:block; margin:0 auto 12px; opacity:.3;"></span>
+                                            Click the tab to load import history.
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
                     </div>
                 </div>
             </div>
@@ -1304,6 +1704,75 @@ function sp_studio_dashboard_render() {
                 $(this).removeClass('dashicons-hidden').addClass('dashicons-visibility');
             }
         });
+
+        // Toggle Xtream Access Code visibility
+        $('#toggle-xtream-code').click(function() {
+            var input = $('#xtream-access-code');
+            if (input.attr('type') === 'password') {
+                input.attr('type', 'text');
+                $(this).removeClass('dashicons-visibility').addClass('dashicons-hidden');
+            } else {
+                input.attr('type', 'password');
+                $(this).removeClass('dashicons-hidden').addClass('dashicons-visibility');
+            }
+        });
+
+        // Toggle Xtream API Key visibility
+        $('#toggle-xtream-key').click(function() {
+            var input = $('#xtream-api-key');
+            if (input.attr('type') === 'password') {
+                input.attr('type', 'text');
+                $(this).removeClass('dashicons-visibility').addClass('dashicons-hidden');
+            } else {
+                input.attr('type', 'password');
+                $(this).removeClass('dashicons-hidden').addClass('dashicons-visibility');
+            }
+        });
+
+        // Xtream UI Connection Test
+        $('#xtream-test-conn-btn').click(function(e) {
+            e.preventDefault();
+            var btn = $(this);
+            btn.prop('disabled', true).text('Testing Connection...');
+            
+            var resultCard = $('#xtream-test-result-card');
+            var resultTitle = $('#xtream-test-title');
+            var resultDetails = $('#xtream-test-details');
+            
+            resultCard.show();
+            resultTitle.html('<span class="dashicons dashicons-update spin" style="color:#fb4c01;"></span> Connecting to XUI.ONE API...');
+            resultDetails.text('Initiating diagnostic connection request...');
+            
+            $.ajax({
+                url: ajaxurl,
+                type: 'POST',
+                data: {
+                    action: 'sunplex_test_xtream_conn',
+                    nonce: '<?php echo wp_create_nonce("sunplex_importer_nonce"); ?>',
+                    api_url: $('#xtream-api-url').val().trim(),
+                    access_code: $('#xtream-access-code').val().trim(),
+                    api_key: $('#xtream-api-key').val().trim(),
+                    category: $('#xtream-default-category').length ? $('#xtream-default-category').val().trim() : '',
+                    bouquets: $('#xtream-default-bouquets').length ? $('#xtream-default-bouquets').val().trim() : '',
+                    servers: $('#xtream-default-servers').length ? $('#xtream-default-servers').val().trim() : ''
+                },
+                success: function(response) {
+                    btn.prop('disabled', false).text('Test API Connection');
+                    if (response.success) {
+                        resultTitle.html('<span style="color:#10b981; font-weight:bold;">✓ Connection Successful!</span>');
+                        resultDetails.text(JSON.stringify(response.data, null, 4));
+                    } else {
+                        resultTitle.html('<span style="color:#ef4444; font-weight:bold;">✗ Connection Failed!</span>');
+                        resultDetails.text(response.data ? JSON.stringify(response.data, null, 4) : 'Unknown API connection error.');
+                    }
+                },
+                error: function(xhr, status, error) {
+                    btn.prop('disabled', false).text('Test API Connection');
+                    resultTitle.html('<span style="color:#ef4444; font-weight:bold;">✗ HTTP Request Error</span>');
+                    resultDetails.text('AJAX Request Failed:\nStatus: ' + status + '\nError: ' + error);
+                }
+            });
+        });
     });
 
     /* ── Search Indexing Panel Functions ── */
@@ -1414,6 +1883,79 @@ function sp_studio_dashboard_render() {
             spShowToast('Searching TMDB for missing content: ' + term);
         }
     };
+
+    /* ── Feature 2: TMDB API Key Test ── */
+    jQuery('#tmdb-test-btn').on('click', function() {
+        var btn = jQuery(this);
+        var key = jQuery('#tmdb-api-key').val().trim();
+        var result = jQuery('#tmdb-test-result');
+        if (!key) { result.css('color','#ef4444').text('Enter an API key first.'); return; }
+        btn.prop('disabled', true).text('Testing…');
+        result.css('color','#64748b').text('');
+        jQuery.post(sunplex_ajax.ajax_url, {
+            action: 'sunplex_test_tmdb_key',
+            nonce: sunplex_ajax.nonce,
+            key: key
+        }, function(res) {
+            btn.prop('disabled', false).text('Test Connection');
+            if (res.success) {
+                result.css('color','#10b981').text('✓ ' + res.data);
+            } else {
+                result.css('color','#ef4444').text('✗ ' + res.data);
+            }
+        }).fail(function() {
+            btn.prop('disabled', false).text('Test Connection');
+            result.css('color','#ef4444').text('✗ Network error.');
+        });
+    });
+
+    /* ── Feature 3: Import Activity Log ── */
+    function spLoadImportLog() {
+        jQuery('#sp-import-log-tbody').html('<tr><td colspan="5" style="text-align:center;padding:40px;color:#94a3b8;"><span class="dashicons dashicons-update-spin" style="font-size:28px;width:28px;height:28px;animation:spin 1s linear infinite;display:inline-block;"></span></td></tr>');
+        jQuery.post(sunplex_ajax.ajax_url, {
+            action: 'sunplex_get_import_log',
+            nonce: sunplex_ajax.nonce
+        }, function(res) {
+            if (!res.success || !res.data.length) {
+                jQuery('#sp-import-log-tbody').html('<tr><td colspan="5" style="text-align:center;padding:40px;color:#94a3b8;font-size:13px;">No import activity recorded yet. Start importing movies or episodes to see them here.</td></tr>');
+                return;
+            }
+            var rows = '';
+            jQuery.each(res.data, function(i, row) {
+                var isSuccess = row.status === 'success';
+                var statusHtml = isSuccess
+                    ? '<span style="display:inline-flex;align-items:center;gap:4px;background:#dcfce7;color:#15803d;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;">✓ Success</span>'
+                    : '<span style="display:inline-flex;align-items:center;gap:4px;background:#fee2e2;color:#b91c1c;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;">✗ Failed</span>';
+                var typeBadge = row.type === 'movie'
+                    ? '<span style="background:#dbeafe;color:#1d4ed8;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;">🎬 Movie</span>'
+                    : '<span style="background:#fdf4ff;color:#7e22ce;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;">📺 Episode</span>';
+                var detailHtml = row.detail && row.detail.indexOf('http') === 0
+                    ? '<a href="' + row.detail + '" target="_blank" style="color:#fb4c01;text-decoration:none;font-size:12px;">View Post ↗</a>'
+                    : '<span style="color:#94a3b8;font-size:12px;">' + row.detail + '</span>';
+                var rowBg = i % 2 === 0 ? '#ffffff' : '#fafafa';
+                rows += '<tr style="background:' + rowBg + ';border-bottom:1px solid #f1f5f9;transition:background .15s;" onmouseover="this.style.background=\'#fff7ed\'" onmouseout="this.style.background=\'' + rowBg + '\'">';
+                rows += '<td style="padding:12px 16px;color:#64748b;font-size:12px;white-space:nowrap;">' + row.time + '</td>';
+                rows += '<td style="padding:12px 16px;">' + typeBadge + '</td>';
+                rows += '<td style="padding:12px 16px;font-weight:600;color:#0f172a;font-size:13px;">' + row.title + '</td>';
+                rows += '<td style="padding:12px 16px;">' + statusHtml + '</td>';
+                rows += '<td style="padding:12px 16px;">' + detailHtml + '</td>';
+                rows += '</tr>';
+            });
+            jQuery('#sp-import-log-tbody').html(rows);
+        });
+    }
+
+    jQuery(document).on('click', '.sp-global-tab-btn[data-panel="studio-import-log"]', function() {
+        spLoadImportLog();
+    });
+    jQuery('#sp-log-refresh-btn').on('click', spLoadImportLog);
+    jQuery('#sp-log-clear-btn').on('click', function() {
+        if (!confirm('Clear the entire import log? This cannot be undone.')) return;
+        jQuery.post(sunplex_ajax.ajax_url, {
+            action: 'sunplex_clear_import_log',
+            nonce: sunplex_ajax.nonce
+        }, function() { spLoadImportLog(); });
+    });
 
     function spLoadSearchAnalytics() {
         var nonce = '<?php echo $nonce; ?>';
@@ -1600,7 +2142,106 @@ function sp_studio_dashboard_render() {
     // Auto-load analytics stats on page load
     jQuery(document).ready(function() {
         spLoadSearchAnalytics();
+        if (jQuery('#sp-geolite-status-area').length) {
+            spCheckGeoLiteStatus();
+        }
     });
+
+    // GeoLite2 Database Management
+    function spCheckGeoLiteStatus() {
+        jQuery.post(ajaxurl, {
+            action: 'sp_geolite_status',
+            nonce: '<?php echo $nonce; ?>'
+        }, function(res) {
+            var area = jQuery('#sp-geolite-status-area');
+            if (res.success && res.data.exists) {
+                area.html('<span class="dashicons dashicons-yes-alt" style="color:#10b981; font-size:18px; width:18px; height:18px; display:inline-flex; align-items:center;"></span> <span style="color:#10b981;">Active</span> (Size: ' + res.data.size + ' | Modified: ' + res.data.modified + ')');
+            } else {
+                area.html('<span class="dashicons dashicons-warning" style="color:#ef4444; font-size:18px; width:18px; height:18px; display:inline-flex; align-items:center;"></span> <span style="color:#ef4444;">Missing</span> (Upload GeoLite2-Country.mmdb below)');
+            }
+        });
+    }
+
+    function spGeoLiteFileSelected(input) {
+        var file = input.files[0];
+        if (file) {
+            jQuery('#sp-geolite-filename').text(file.name + ' (' + (file.size / 1024 / 1024).toFixed(2) + ' MB)');
+            jQuery('#sp-geolite-upload-btn').show();
+        } else {
+            jQuery('#sp-geolite-filename').text('No file selected');
+            jQuery('#sp-geolite-upload-btn').hide();
+        }
+    }
+
+    function spUploadGeoLite(btn) {
+        var fileInput = jQuery('#sp-geolite-file')[0];
+        if (!fileInput.files || fileInput.files.length === 0) {
+            if (typeof spShowToast === 'function') spShowToast('Please select a file first.', 'error');
+            else alert('Please select a file first.');
+            return;
+        }
+
+        var file = fileInput.files[0];
+        var formData = new FormData();
+        formData.append('action', 'sp_geolite_upload');
+        formData.append('nonce', '<?php echo $nonce; ?>');
+        formData.append('geolite_file', file);
+
+        var button = jQuery(btn);
+        button.text('Uploading...').prop('disabled', true);
+
+        jQuery.ajax({
+            url: ajaxurl,
+            type: 'POST',
+            data: formData,
+            processData: false,
+            contentType: false,
+            success: function(res) {
+                button.text('Upload Database').prop('disabled', false);
+                if (res.success) {
+                    if (typeof spShowToast === 'function') spShowToast(res.data, 'success');
+                    else alert(res.data);
+                    jQuery('#sp-geolite-file').val('');
+                    jQuery('#sp-geolite-filename').text('No file selected');
+                    button.hide();
+                    spCheckGeoLiteStatus();
+                } else {
+                    if (typeof spShowToast === 'function') spShowToast('Upload failed: ' + res.data, 'error');
+                    else alert('Upload failed: ' + res.data);
+                }
+            },
+            error: function() {
+                button.text('Upload Database').prop('disabled', false);
+                if (typeof spShowToast === 'function') spShowToast('Upload failed due to connection error.', 'error');
+                else alert('Upload failed due to connection error.');
+            }
+        });
+    }
+
+    function spAutoDownloadGeoLite(btn) {
+        var button = jQuery(btn);
+        var originalHtml = button.html();
+        button.html('<span class="dashicons dashicons-update spin" style="font-size: 15px; width: 15px; height: 15px; display: inline-flex; align-items: center; justify-content: center; line-height: 1; margin: 0;"></span> Downloading...').prop('disabled', true);
+
+        jQuery.post(ajaxurl, {
+            action: 'sp_geolite_auto_download',
+            nonce: '<?php echo $nonce; ?>'
+        }, function(res) {
+            button.html(originalHtml).prop('disabled', false);
+            if (res.success) {
+                if (typeof spShowToast === 'function') spShowToast(res.data, 'success');
+                else alert(res.data);
+                spCheckGeoLiteStatus();
+            } else {
+                if (typeof spShowToast === 'function') spShowToast('Download failed: ' + res.data, 'error');
+                else alert('Download failed: ' + res.data);
+            }
+        }).fail(function() {
+            button.html(originalHtml).prop('disabled', false);
+            if (typeof spShowToast === 'function') spShowToast('Download failed due to connection error.', 'error');
+            else alert('Download failed due to connection error.');
+        });
+    }
     </script>
     <?php
 }
@@ -1856,15 +2497,186 @@ add_action('wp_ajax_sp_clear_slider_cache', function() {
     wp_send_json_success('All slider transient caches cleared successfully.');
 });
 
+// Check GeoLite2 Database Status
+add_action('wp_ajax_sp_geolite_status', function() {
+    check_ajax_referer('sp_sliders_nonce', 'nonce');
+    if (!current_user_can('manage_options')) wp_send_json_error('Unauthorized');
+
+    $upload_dir = wp_upload_dir();
+    $target_path = $upload_dir['basedir'] . '/GeoLite2-Country.mmdb';
+
+    if (file_exists($target_path)) {
+        $size_bytes = filesize($target_path);
+        if ($size_bytes >= 1048576) {
+            $size = round($size_bytes / 1048576, 2) . ' MB';
+        } else {
+            $size = round($size_bytes / 1024, 2) . ' KB';
+        }
+        $mtime = filemtime($target_path);
+        $modified = date_i18n(get_option('date_format') . ' ' . get_option('time_format'), $mtime);
+
+        wp_send_json_success([
+            'exists' => true,
+            'size' => $size,
+            'modified' => $modified,
+            'path' => esc_html(str_replace(ABSPATH, '', $target_path))
+        ]);
+    } else {
+        wp_send_json_success([
+            'exists' => false
+        ]);
+    }
+});
+
+// Upload GeoLite2 Database
+add_action('wp_ajax_sp_geolite_upload', function() {
+    check_ajax_referer('sp_sliders_nonce', 'nonce');
+    if (!current_user_can('manage_options')) wp_send_json_error('Unauthorized');
+
+    if (empty($_FILES['geolite_file'])) {
+        wp_send_json_error('No file uploaded.');
+    }
+
+    $file = $_FILES['geolite_file'];
+    $filename = sanitize_file_name($file['name']);
+    $ext = pathinfo($filename, PATHINFO_EXTENSION);
+
+    if (strtolower($ext) !== 'mmdb') {
+        wp_send_json_error('Invalid file type. Only .mmdb files are allowed.');
+    }
+
+    $upload_dir = wp_upload_dir();
+    $target_path = $upload_dir['basedir'] . '/GeoLite2-Country.mmdb';
+
+    // Ensure uploads directory exists and is writable
+    if (!file_exists($upload_dir['basedir'])) {
+        wp_mkdir_p($upload_dir['basedir']);
+    }
+
+    if (!is_writable($upload_dir['basedir'])) {
+        wp_send_json_error('Uploads directory is not writable. Check folder permissions.');
+    }
+
+    if (move_uploaded_file($file['tmp_name'], $target_path)) {
+        wp_send_json_success('GeoLite2-Country.mmdb uploaded and saved successfully to uploads directory!');
+    } else {
+        wp_send_json_error('Failed to move uploaded file. Check PHP upload configurations.');
+    }
+});
+
+// Auto-download and update GeoLite2 Database
+add_action('wp_ajax_sp_geolite_auto_download', function() {
+    check_ajax_referer('sp_sliders_nonce', 'nonce');
+    if (!current_user_can('manage_options')) wp_send_json_error('Unauthorized');
+
+    // Include the WordPress media and file APIs if not loaded
+    require_once(ABSPATH . 'wp-admin/includes/file.php');
+    require_once(ABSPATH . 'wp-admin/includes/media.php');
+
+    $license_key = trim(get_option('sunplex_maxmind_license_key', ''));
+    $is_tar_gz = false;
+
+    if (!empty($license_key)) {
+        // Use official MaxMind Download URL format
+        $db_url = 'https://download.maxmind.com/app/geoip_download?edition_id=GeoLite2-Country&license_key=' . urlencode($license_key) . '&suffix=tar.gz';
+        $is_tar_gz = true;
+    } else {
+        // Use active, updated WP Statistics mirror
+        $db_url = 'https://github.com/wp-statistics/wp-statistics/raw/master/assets/vendor/geoip/GeoLite2-Country.mmdb';
+    }
+
+    // Attempt download using WordPress download_url function (handles redirects and SSL correctly)
+    $tmp_file = download_url($db_url, 60); // 60 seconds timeout for large download
+
+    if (is_wp_error($tmp_file)) {
+        if (!empty($license_key)) {
+            wp_send_json_error('Failed to download from MaxMind. Verify your License Key. Error: ' . $tmp_file->get_error_message());
+        } else {
+            wp_send_json_error('Failed to download from mirror. Error: ' . $tmp_file->get_error_message());
+        }
+    }
+
+    // Verify download size to ensure it's not an empty or tiny file
+    $filesize = @filesize($tmp_file);
+    if ($filesize < 20 * 1024) { // .tar.gz or .mmdb should be larger than 20KB (GeoLite2-Country is >1.5MB)
+        @unlink($tmp_file);
+        wp_send_json_error('Downloaded file is too small. Please check if your MaxMind License Key is valid.');
+    }
+
+    $upload_dir = wp_upload_dir();
+    $target_path = $upload_dir['basedir'] . '/GeoLite2-Country.mmdb';
+
+    // Ensure uploads directory exists and is writable
+    if (!file_exists($upload_dir['basedir'])) {
+        wp_mkdir_p($upload_dir['basedir']);
+    }
+
+    if (!is_writable($upload_dir['basedir'])) {
+        @unlink($tmp_file);
+        wp_send_json_error('Uploads directory is not writable. Check folder permissions.');
+    }
+
+    if ($is_tar_gz) {
+        if (!class_exists('PharData')) {
+            @unlink($tmp_file);
+            wp_send_json_error('PHP Phar extension (PharData class) is not enabled on this server. Cannot extract MaxMind tar.gz file.');
+        }
+
+        try {
+            // PharData requires the file to have a proper .tar.gz extension to handle decompression correctly
+            $tar_gz_path = $tmp_file . '.tar.gz';
+            if (!@rename($tmp_file, $tar_gz_path)) {
+                $tar_gz_path = $tmp_file;
+            }
+
+            $phar = new PharData($tar_gz_path);
+            
+            // Decompress tar.gz to tar
+            $tar_path = $phar->decompress()->getPathname();
+            $tar = new PharData($tar_path);
+            
+            // Search inside tar for the file ending with .mmdb
+            $mmdb_found = false;
+            foreach (new RecursiveIteratorIterator($tar) as $file) {
+                if (pathinfo($file->getFilename(), PATHINFO_EXTENSION) === 'mmdb') {
+                    if (copy($file->getPathname(), $target_path)) {
+                        $mmdb_found = true;
+                    }
+                    break;
+                }
+            }
+
+            // Cleanup temp files
+            @unlink($tar_gz_path);
+            @unlink($tar_path);
+
+            if (!$mmdb_found) {
+                wp_send_json_error('GeoLite2-Country.mmdb file not found inside the downloaded MaxMind archive.');
+            }
+
+            wp_send_json_success('Latest GeoLite2-Country.mmdb database successfully downloaded from MaxMind and extracted!');
+        } catch (Exception $e) {
+            @unlink($tmp_file);
+            wp_send_json_error('Failed to extract tar.gz archive: ' . $e->getMessage());
+        }
+    } else {
+        // Direct replacement of .mmdb file
+        if (@rename($tmp_file, $target_path) || @copy($tmp_file, $target_path)) {
+            @unlink($tmp_file);
+            wp_send_json_success('Latest GeoLite2-Country.mmdb database downloaded from mirror and replaced successfully!');
+        } else {
+            @unlink($tmp_file);
+            wp_send_json_error('Failed to write the database file to uploads directory.');
+        }
+    }
+});
+
 /* ── 6. Render the Dashboard Interface ── */
 function sp_sliders_dashboard_render($embedded = false) {
     $sliders = get_option('sunplex_sliders_data', []);
     $nonce = wp_create_nonce('sp_sliders_nonce');
     ?>
     <style>
-        /* ── Import Premium Fonts ── */
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap');
-
         /* ── Core Containers ── */
         body.wp-admin,
         #wpwrap,
