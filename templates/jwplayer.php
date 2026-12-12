@@ -24,6 +24,7 @@ $outro_start = get_post_meta($postid, 'sunplex_outro_start', true);
 $outro_end   = get_post_meta($postid, 'sunplex_outro_end', true);
 
 $data = array(
+    'title' => !empty($postid) ? html_entity_decode(get_the_title($postid), ENT_QUOTES, 'UTF-8') : '',
     'file'  => $mp4fle,
     'type'  => $typeso,
     'subsbn'   => $subsbn,	

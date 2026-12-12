@@ -805,12 +805,37 @@ function sp_studio_dashboard_render() {
                                     <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">Get this from your Admin Profile page inside the XUI panel.</p>
                                 </td>
                             </tr>
+                            <tr>
+                                <th scope="row" style="padding-left:0; font-weight:600; color:#0f172a; width:200px;">Default Category ID</th>
+                                <td>
+                                    <input type="text" id="xtream-default-category" value="<?php echo esc_attr(get_option('sunplex_xtream_default_category', '')); ?>" style="width:100%; max-width:450px; height:36px; padding:6px 10px; border-radius:6px; border:1px solid #cbd5e1; font-size:13px;" placeholder="e.g. 9 (Default category ID in XUI)" />
+                                    <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">Fallback category ID used if no specific category matches the stream URL or post.</p>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th scope="row" style="padding-left:0; font-weight:600; color:#0f172a; width:200px;">Default Bouquet IDs</th>
+                                <td>
+                                    <input type="text" id="xtream-default-bouquets" value="<?php echo esc_attr(get_option('sunplex_xtream_default_bouquets', '')); ?>" style="width:100%; max-width:450px; height:36px; padding:6px 10px; border-radius:6px; border:1px solid #cbd5e1; font-size:13px;" placeholder="e.g. 1, 2 (Comma-separated bouquet IDs)" />
+                                    <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">Bouquet IDs where movies and series should be assigned in XUI.ONE.</p>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th scope="row" style="padding-left:0; font-weight:600; color:#0f172a; width:200px;">Default Server IDs</th>
+                                <td>
+                                    <input type="text" id="xtream-default-servers" value="<?php echo esc_attr(get_option('sunplex_xtream_default_servers', '1')); ?>" style="width:100%; max-width:450px; height:36px; padding:6px 10px; border-radius:6px; border:1px solid #cbd5e1; font-size:13px;" placeholder="e.g. 1 (Comma-separated server IDs)" />
+                                    <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">Server IDs where streams are hosted. Default is usually 1.</p>
+                                </td>
+                            </tr>
                         </table>
                         
-                        <div style="margin-top:25px; display:flex; gap:16px;">
+                        <div style="margin-top:25px; display:flex; gap:16px; flex-wrap:wrap; align-items:center;">
                             <button type="button" class="button button-primary save-settings-btn-trigger" style="background:#fb4c01; border-color:#fb4c01; border-radius:8px; padding:10px 28px; height:auto; font-size:13px; font-weight:700; box-shadow: 0 4px 12px rgba(251, 76, 1, 0.2); transition: 0.2s; cursor:pointer; color:#ffffff;">Save Settings</button>
                             <button type="button" id="xtream-test-conn-btn" class="button" style="background:#f1f5f9; border-color:#cbd5e1; color:#334155; border-radius:8px; padding:10px 24px; height:auto; font-size:13px; font-weight:700; cursor:pointer;">Test API Connection</button>
+                            <button type="button" id="xtream-resync-unsynced-btn" class="button sp-xtream-resync-btn" data-mode="unsynced" style="background:#eff6ff; border-color:#bfdbfe; color:#1d4ed8; border-radius:8px; padding:10px 20px; height:auto; font-size:13px; font-weight:700; cursor:pointer;">Re-Sync Failed / Unsynced</button>
+                            <button type="button" id="xtream-resync-all-btn" class="button sp-xtream-resync-btn" data-mode="all" style="background:#f8fafc; border-color:#cbd5e1; color:#0f172a; border-radius:8px; padding:10px 20px; height:auto; font-size:13px; font-weight:700; cursor:pointer;">Bulk Re-Sync All</button>
                         </div>
+
+                        <div id="xtream-resync-progress" style="display:none; margin-top:16px; padding:14px 18px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; font-size:13px; color:#334155; font-weight:600;"></div>
                         
                         <!-- Test Connection Result Area -->
                         <div id="xtream-test-result-card" style="display:none; background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:20px; margin-top:25px; font-family:'Inter',sans-serif;">
@@ -869,6 +894,26 @@ function sp_studio_dashboard_render() {
                                             <input type="radio" name="dup_action" value="overwrite" <?php checked($dup, 'overwrite'); ?>> Overwrite Meta & Links
                                         </label>
                                     </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th scope="row" style="padding-left:0; font-weight:600; color:#0f172a;">Global Poster Trailer Time (Start / End)</th>
+                                <td>
+                                    <?php 
+                                    $global_tr_start = get_option('sunplex_global_trailer_start', '');
+                                    $global_tr_end   = get_option('sunplex_global_trailer_end', '');
+                                    ?>
+                                    <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap;">
+                                        <div>
+                                            <label style="display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:4px;">Default Start Time (e.g. 15 or 0:15)</label>
+                                            <input type="text" id="global-trailer-start" class="regular-text" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:8px 12px; font-size:13px; width:170px;" value="<?php echo esc_attr($global_tr_start); ?>" placeholder="Default: 0">
+                                        </div>
+                                        <div>
+                                            <label style="display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:4px;">Default End Time (e.g. 60 or 1:00)</label>
+                                            <input type="text" id="global-trailer-end" class="regular-text" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:8px 12px; font-size:13px; width:170px;" value="<?php echo esc_attr($global_tr_end); ?>" placeholder="Optional / End of Video">
+                                        </div>
+                                    </div>
+                                    <p class="description" style="margin-top:8px; color:#64748b; font-size:12px;">Set default start & end seconds for YouTube background trailers playing on card/poster hovers across all sliders. Individual post settings will override this default if specified.</p>
                                 </td>
                             </tr>
                             <tr>
@@ -1773,11 +1818,54 @@ function sp_studio_dashboard_render() {
                 }
             });
         });
+
+        // Xtream UI Bulk Re-Sync
+        $('.sp-xtream-resync-btn').on('click', function(e) {
+            e.preventDefault();
+            var mode = $(this).data('mode') || 'all';
+            if (mode === 'all' && !confirm('Re-sync all published Movies & Episodes to XUI.ONE? This will update categories & bouquets in batches.')) {
+                return;
+            }
+            var $btns = $('.sp-xtream-resync-btn').prop('disabled', true);
+            var $box = $('#xtream-resync-progress').show().text('Starting XUI.ONE bulk re-sync...');
+            var totalSynced = 0, totalFailed = 0;
+
+            function runBatch(offset) {
+                $.post(ajaxurl, {
+                    action: 'sp_xtream_bulk_resync',
+                    nonce: '<?php echo wp_create_nonce("sp_sliders_nonce"); ?>',
+                    mode: mode,
+                    offset: offset
+                }, function(res) {
+                    if (!res || !res.success) {
+                        $box.css('color', '#dc2626').text('Error: ' + (res && res.data ? res.data : 'Bulk re-sync failed.'));
+                        $btns.prop('disabled', false);
+                        return;
+                    }
+                    var d = res.data;
+                    totalSynced += (d.synced || 0);
+                    totalFailed += (d.failed || 0);
+                    $box.css('color', '#1d4ed8').text('Processed ' + d.processed + ' / ' + d.total + ' (Synced: ' + totalSynced + ', Failed: ' + totalFailed + ')');
+                    if (d.done) {
+                        $box.css('color', '#15803d').text('Completed! Processed: ' + d.processed + ' / ' + d.total + ' — Synced: ' + totalSynced + ', Failed: ' + totalFailed);
+                        $btns.prop('disabled', false);
+                    } else {
+                        runBatch(d.processed);
+                    }
+                }).fail(function() {
+                    $box.css('color', '#dc2626').text('AJAX error during bulk re-sync.');
+                    $btns.prop('disabled', false);
+                });
+            }
+            runBatch(0);
+        });
     });
 
     /* ── Search Indexing Panel Functions ── */
+    var sp_dashboard_nonce = '<?php echo $nonce; ?>';
+
     function spRefreshIndexStatus() {
-        jQuery.post(ajaxurl, { action: 'sp_search_index_status' }, function(res) {
+        jQuery.post(ajaxurl, { action: 'sp_search_index_status', nonce: sp_dashboard_nonce }, function(res) {
             if (res.success) {
                 jQuery('#sp-idx-total').text(res.data.total);
                 jQuery('#sp-idx-indexed').text(res.data.indexed);
@@ -1810,7 +1898,7 @@ function sp_studio_dashboard_render() {
     }
 
     function spRunIndexBatch(offset) {
-        jQuery.post(ajaxurl, { action: 'sp_search_index_batch', offset: offset }, function(res) {
+        jQuery.post(ajaxurl, { action: 'sp_search_index_batch', offset: offset, nonce: sp_dashboard_nonce }, function(res) {
             if (res.success) {
                 var d = res.data;
                 var pct = d.total > 0 ? Math.round((d.indexed / d.total) * 100) : 100;
@@ -1849,7 +1937,7 @@ function sp_studio_dashboard_render() {
     function spClearIndex() {
         if (!confirm('Are you sure you want to clear the entire search index? You will need to re-index afterwards.')) return;
         jQuery('#sp-idx-clear-btn').prop('disabled', true).css('opacity', '0.6');
-        jQuery.post(ajaxurl, { action: 'sp_search_index_clear' }, function(res) {
+        jQuery.post(ajaxurl, { action: 'sp_search_index_clear', nonce: sp_dashboard_nonce }, function(res) {
             jQuery('#sp-idx-clear-btn').prop('disabled', false).css('opacity', '1');
             if (res.success) {
                 spRefreshIndexStatus();

@@ -192,6 +192,8 @@ jQuery(document).ready(function ($) {
             pre_ads: preAds,
             post_ads: postAds,
             tmdb_key: $('#tmdb-api-key').val(),
+            global_trailer_start: $('#global-trailer-start').val(),
+            global_trailer_end: $('#global-trailer-end').val(),
             quality: $('#default-quality').val(),
             dup_action: $('input[name="dup_action"]:checked').val(),
             hero_image_duration: $('#hero-image-duration').val(),
@@ -481,28 +483,20 @@ jQuery(document).ready(function ($) {
         $('#series-links-input').val(generated.join('\n'));
     });
 
-    // Dynamic Dropdown visibility for Foreign and South Indian sub-languages
+    // Dynamic Dropdown visibility for Foreign sub-languages
     $('#gen-movie-lang').on('change', function () {
         if ($(this).val() === 'Foreign') {
             $('#gen-movie-foreign-wrapper').fadeIn(200);
-            $('#gen-movie-south-indian-wrapper').hide();
-        } else if ($(this).val() === 'South.Indian') {
-            $('#gen-movie-south-indian-wrapper').fadeIn(200);
-            $('#gen-movie-foreign-wrapper').hide();
         } else {
-            $('#gen-movie-foreign-wrapper, #gen-movie-south-indian-wrapper').fadeOut(200);
+            $('#gen-movie-foreign-wrapper').fadeOut(200);
         }
     });
 
     $('#gen-series-lang').on('change', function () {
         if ($(this).val() === 'Foreign') {
             $('#gen-series-foreign-wrapper').fadeIn(200);
-            $('#gen-series-south-indian-wrapper').hide();
-        } else if ($(this).val() === 'South.Indian') {
-            $('#gen-series-south-indian-wrapper').fadeIn(200);
-            $('#gen-series-foreign-wrapper').hide();
         } else {
-            $('#gen-series-foreign-wrapper, #gen-series-south-indian-wrapper').fadeOut(200);
+            $('#gen-series-foreign-wrapper').fadeOut(200);
         }
     });
 
@@ -520,11 +514,9 @@ jQuery(document).ready(function ($) {
             return;
         }
 
-        // Map Foreign and South Indian Sub-language folder path if selected
+        // Map Foreign Sub-language folder path if selected
         if (lang === 'Foreign') {
             lang = 'Foreign/' + $('#gen-movie-foreign-lang').val();
-        } else if (lang === 'South.Indian') {
-            lang = 'South.Indian/' + $('#gen-movie-south-indian-lang').val();
         }
 
         // 1. Get first uppercase letter of name
@@ -589,11 +581,9 @@ jQuery(document).ready(function ($) {
             return;
         }
 
-        // Map Foreign and South Indian Sub-language folder path if selected
+        // Map Foreign Sub-language folder path if selected
         if (lang === 'Foreign') {
             lang = 'Foreign/' + $('#gen-series-foreign-lang').val();
-        } else if (lang === 'South.Indian') {
-            lang = 'South.Indian/' + $('#gen-series-south-indian-lang').val();
         }
 
         // 1. Get first uppercase letter of series name (Always under language/first-letter/name/)

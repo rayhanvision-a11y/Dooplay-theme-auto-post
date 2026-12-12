@@ -177,6 +177,16 @@ function sunplex_save_settings() {
     sunplex_importer_require_admin();
     
     update_option( 'sunplex_tmdb_key', sanitize_text_field( $_POST['tmdb_key'] ) );
+    if ( isset( $_POST['global_trailer_start'] ) ) {
+        $g_start = sanitize_text_field( $_POST['global_trailer_start'] );
+        $parsed_g_start = function_exists('sunplex_parse_time_to_seconds') ? sunplex_parse_time_to_seconds($g_start) : $g_start;
+        update_option( 'sunplex_global_trailer_start', $parsed_g_start );
+    }
+    if ( isset( $_POST['global_trailer_end'] ) ) {
+        $g_end = sanitize_text_field( $_POST['global_trailer_end'] );
+        $parsed_g_end = function_exists('sunplex_parse_time_to_seconds') ? sunplex_parse_time_to_seconds($g_end) : $g_end;
+        update_option( 'sunplex_global_trailer_end', $parsed_g_end );
+    }
     update_option( 'sunplex_default_quality', sanitize_text_field( $_POST['quality'] ) );
     update_option( 'sunplex_dup_action', sanitize_text_field( $_POST['dup_action'] ) );
     update_option( 'sunplex_hero_image_duration', intval( $_POST['hero_image_duration'] ) );
@@ -211,7 +221,7 @@ function sunplex_save_settings() {
     update_option( 'sunplex_xtream_access_code', sanitize_text_field( $_POST['xtream_access_code'] ?? '' ) );
     update_option( 'sunplex_xtream_api_key', sanitize_text_field( $_POST['xtream_api_key'] ?? '' ) );
     update_option( 'sunplex_xtream_default_category', sanitize_text_field( $_POST['xtream_default_category'] ?? '' ) );
-    update_option( 'sunplex_xtream_default_bouquets', sanitize_text_field( $_POST['sunplex_xtream_default_bouquets'] ?? '' ) );
+    update_option( 'sunplex_xtream_default_bouquets', sanitize_text_field( $_POST['xtream_default_bouquets'] ?? $_POST['sunplex_xtream_default_bouquets'] ?? '' ) );
     update_option( 'sunplex_xtream_default_servers', sanitize_text_field( $_POST['xtream_default_servers'] ?? '' ) );
     
     wp_send_json_success();
@@ -640,6 +650,9 @@ function sunplex_import_movie() {
         sunplex_prewarm_slider_caches();
     }
 
+    // Purge DooPlay and page caches so the player immediately loads without needing manual post resaving
+    sunplex_clear_entry_cache( $post_id );
+
     // Sync to Xtream UI (XUI.ONE) if requested
     $default_sync = ( get_option( 'sunplex_xtream_sync_enabled', 'no' ) === 'yes' ) ? 1 : 0;
     $xtream_sync  = isset( $_POST['xtream_sync'] ) ? intval( $_POST['xtream_sync'] ) : $default_sync;
@@ -873,6 +886,34 @@ function sunplex_get_full_tv_details( $tmdb_id ) {
 }
 
 /**
+ * Helper: Clean Series Title from Season/Episode tags and parentheses (e.g. "Teen Tigada (S01.E09)" -> "Teen Tigada")
+ */
+function sunplex_clean_series_name( $title ) {
+    if ( empty( $title ) ) return '';
+    
+    // First decode html entities
+    $title = html_entity_decode( $title, ENT_QUOTES, 'UTF-8' );
+
+    // Remove (S01.E09), [S01E09], (S01), (Season 1), (1x09), (1×09), (S20E68), etc.
+    $title = preg_replace( '/\s*[\(\[\{]\s*(?:S\d+[\s\.\-_]*E\d+|S\d+|Season\s*\d+|\d+\s*[xX\x{00D7}]\s*\d+|Episode\s*\d+)[^\)\]\}]*[\)\]\}]/iu', '', $title );
+
+    // Remove bare S01E09, Season 1, 1x09, 1×09, Episode 1, etc. at end or preceded by dash/colon, and everything following it
+    $title = preg_replace( '/\s*[:\-\x{2013}\x{2014}\s]+\s*(?:S\d+[\s\.\-_]*E\d+|S\d+|Season\s*\d+|\d+\s*[xX\x{00D7}]\s*\d+|Episode\s*\d+).*$/iu', '', $title );
+
+    // Remove any leftover : 1x01, : 1×01, : 1x1 - Episode 1 patterns
+    $title = preg_replace( '/:\s*\d+\s*[xX\x{00D7}]\s*\d+.*$/iu', '', $title );
+
+    // Remove leftover empty brackets
+    $title = preg_replace( '/\(\s*\)|\[\s*\]|\{\s*\}/', '', $title );
+
+    // Clean up multiple hyphens / en-dashes / em-dashes and trailing dashes
+    $title = preg_replace( '/[\s\-\x{2013}\x{2014}]{2,}/u', ' ', $title );
+    $title = trim( $title, " \t\n\r\0\x0B-:\x{2013}\x{2014}" );
+    
+    return trim( preg_replace( '/\s+/u', ' ', $title ) );
+}
+
+/**
  * Helper: Parse Filename for Title and Year
  */
 function sunplex_parse_filename( $url ) {
@@ -1016,11 +1057,15 @@ add_action( 'wp_ajax_sunplex_search_series', 'sunplex_search_series' );
 function sunplex_search_series() {
     check_ajax_referer( 'sunplex_importer_nonce', 'nonce' );
     sunplex_importer_require_admin();
-    $query = sanitize_text_field( $_POST['query'] );
+    $raw_query = sanitize_text_field( $_POST['query'] );
+    $query = sunplex_clean_series_name( $raw_query );
+    if ( empty( $query ) ) {
+        $query = $raw_query;
+    }
     
     $api_key = sp_sliders_get_tmdb_key();
     $url = "https://api.themoviedb.org/3/search/tv?api_key={$api_key}&query=" . urlencode($query);
-    $response = function_exists('sunplex_remote_get_tmdb') ? sunplex_remote_get_tmdb($url) : wp_remote_get($url, array('timeout' => 15, 'sslverify' => false));
+    $response = function_exists('sunplex_remote_get_tmdb') ? sunplex_remote_get_tmdb($url) : wp_remote_get($url, array('timeout' => 15));
     $data = json_decode( wp_remote_retrieve_body( $response ), true );
     
     $html = '<div class="series-results-grid">';
@@ -1268,7 +1313,11 @@ function sunplex_import_episode() {
             
     } else {
         $tv_post_id = $existing_tv[0]->ID;
-        $tv_title   = $existing_tv[0]->post_title;
+        $raw_existing_title = $existing_tv[0]->post_title;
+        $tv_title = sunplex_clean_series_name( $raw_existing_title );
+        if ( empty( $tv_title ) ) {
+            $tv_title = $raw_existing_title;
+        }
 
         // Re-sync TMDB metadata for the existing show so genres/cast/rating stay current
         $tv_data = sunplex_get_full_tv_details( $series_id );
@@ -1434,10 +1483,12 @@ function sunplex_import_episode() {
 
     $s_str = sprintf('%02d', $season_num);
     $e_str = sprintf('%02d', $episode_num);
-    $ep_title_fmt = $tv_title . ' - S' . $s_str . 'E' . $e_str . (!empty($ep_name_raw) ? ' - ' . $ep_name_raw : '');
+    // Standard DooPlay episode title format: {Series Name}: {season}×{episode}
+    $clean_tv_title = function_exists('sunplex_clean_series_name') ? sunplex_clean_series_name( $tv_title ) : $tv_title;
+    $ep_title_fmt = $clean_tv_title . ': ' . (int)$season_num . '×' . (int)$episode_num;
 
     // Build explicit slug: {show-slug}-{season}x{episode} (e.g. brown-1x1)
-    $ep_slug = sanitize_title( $tv_title ) . '-' . (int)$season_num . 'x' . (int)$episode_num;
+    $ep_slug = sanitize_title( $clean_tv_title ) . '-' . (int)$season_num . 'x' . (int)$episode_num;
 
     // 3. Create/Get Episode
     $existing_episode = get_posts(array(
@@ -1521,10 +1572,11 @@ function sunplex_import_episode() {
             $ep_image = ! empty( $season_poster ) ? $season_poster : ( get_post_meta( $tv_post_id, 'dt_backdrop', true ) ?: get_post_meta( $tv_post_id, 'dt_poster', true ) );
         }
         if ( ! empty( $ep_image ) ) {
-            update_post_meta( $ep_post_id, 'dt_backdrop', $ep_image );
-            update_post_meta( $ep_post_id, 'dt_poster', $ep_image );
-            update_post_meta( $ep_post_id, 'backdrop', $ep_image );
-            update_post_meta( $ep_post_id, 'imagenes', $ep_image );
+            $ep_image_clean = (strpos($ep_image, 'http') !== 0) ? ('/' . ltrim($ep_image, '/')) : $ep_image;
+            update_post_meta( $ep_post_id, 'dt_backdrop', $ep_image_clean );
+            update_post_meta( $ep_post_id, 'dt_poster', $ep_image_clean );
+            update_post_meta( $ep_post_id, 'backdrop', $ep_image_clean );
+            update_post_meta( $ep_post_id, 'imagenes', $ep_image_clean );
 
             // Sideload Featured Image for Episode
             sunplex_sideload_image( $ep_image, $ep_post_id, $ep_title_fmt );
@@ -1650,6 +1702,15 @@ function sunplex_import_episode() {
         sunplex_prewarm_slider_caches();
     }
 
+    // Purge DooPlay and page caches for episode and parent show so images and player render immediately
+    sunplex_clear_entry_cache( $ep_post_id );
+    if ( ! empty( $tv_post_id ) ) {
+        sunplex_clear_entry_cache( $tv_post_id );
+    }
+    if ( ! empty( $season_post_id ) ) {
+        sunplex_clear_entry_cache( $season_post_id );
+    }
+
     if ( function_exists( 'sunplex_sync_movie_to_xtream' ) && get_option( 'sunplex_xtream_sync_enabled', 'no' ) === 'yes' ) {
         sunplex_sync_movie_to_xtream( $ep_post_id );
     }
@@ -1762,12 +1823,21 @@ function sunplex_fix_existing_episodes() {
             }
         }
         if (!empty($ep_backdrop)) {
-            update_post_meta($ep_id, 'dt_backdrop', $ep_backdrop);
-            update_post_meta($ep_id, 'dt_poster', $ep_backdrop);
-            update_post_meta($ep_id, 'backdrop', $ep_backdrop);
-            update_post_meta($ep_id, 'imagenes', $ep_backdrop);
+            $ep_backdrop_clean = (strpos($ep_backdrop, 'http') !== 0) ? ('/' . ltrim($ep_backdrop, '/')) : $ep_backdrop;
+            update_post_meta($ep_id, 'dt_backdrop', $ep_backdrop_clean);
+            update_post_meta($ep_id, 'dt_poster', $ep_backdrop_clean);
+            update_post_meta($ep_id, 'backdrop', $ep_backdrop_clean);
+            update_post_meta($ep_id, 'imagenes', $ep_backdrop_clean);
+            
+            // Also sideload featured image if missing
+            if ( ! has_post_thumbnail($ep_id) ) {
+                sunplex_sideload_image($ep_backdrop, $ep_id, get_the_title($ep_id));
+            }
             $updated = true;
         }
+
+        // Clear cache for this episode
+        sunplex_clear_entry_cache($ep_id);
 
         // 3. Re-trigger Xtream UI sync if link is present
         if (!empty($dt_string) && function_exists('sunplex_sync_movie_to_xtream') && get_option('sunplex_xtream_sync_enabled', 'no') === 'yes') {
@@ -1787,6 +1857,32 @@ function sunplex_fix_existing_episodes() {
 }
 
 /**
+ * Helper: Clear DooPlay / WP Fastest Cache / Object Cache for a Post
+ */
+function sunplex_clear_entry_cache( $post_id ) {
+    if ( ! $post_id ) return;
+
+    // 1. Clear DooPlay File Cache
+    $dooplay_cache_dir = WP_CONTENT_DIR . '/cache/dooplay/';
+    $cache_file = $dooplay_cache_dir . md5( $post_id . '_postmeta' ) . '.cache';
+    if ( file_exists( $cache_file ) ) {
+        @unlink( $cache_file );
+    }
+    if ( class_exists( 'DooPlayCache' ) ) {
+        $cache = new DooPlayCache;
+        $cache->delete( $post_id . '_postmeta' );
+    }
+
+    // 2. Clear WP Core Post Cache
+    clean_post_cache( $post_id );
+
+    // 3. Clear WP Fastest Cache if active
+    if ( isset( $GLOBALS['wp_fastest_cache'] ) && is_object( $GLOBALS['wp_fastest_cache'] ) && method_exists( $GLOBALS['wp_fastest_cache'], 'singleDeleteCache' ) ) {
+        $GLOBALS['wp_fastest_cache']->singleDeleteCache( false, $post_id );
+    }
+}
+
+/**
  * Helper: Sideload Image from URL and set as Featured Image
  */
 function sunplex_sideload_image( $url, $post_id, $title ) {
@@ -1803,7 +1899,7 @@ function sunplex_sideload_image( $url, $post_id, $title ) {
     }
 
     $timeout_filter = function($args) {
-        $args['timeout'] = 5;
+        $args['timeout'] = 15;
         return $args;
     };
     add_filter( 'http_request_args', $timeout_filter );
@@ -1846,7 +1942,7 @@ function sunplex_get_series_structure() {
 
     $api_key = sp_sliders_get_tmdb_key();
     $url = "https://api.themoviedb.org/3/tv/{$series_id}?api_key={$api_key}";
-    $response = function_exists('sunplex_remote_get_tmdb') ? sunplex_remote_get_tmdb($url) : wp_remote_get($url, array('timeout' => 15, 'sslverify' => false));
+    $response = function_exists('sunplex_remote_get_tmdb') ? sunplex_remote_get_tmdb($url) : wp_remote_get($url, array('timeout' => 15));
 
     $structure = array();
     $series_name = 'Series';
@@ -2173,15 +2269,21 @@ function sunplex_download_jw_file() {
     check_ajax_referer('sunplex_importer_nonce', 'nonce');
     sunplex_importer_require_admin();
 
-    $version = sanitize_text_field($_POST['version']);
-    $file_type = sanitize_text_field($_POST['file_type']); // 'player' or 'omid'
-    $file_name = sanitize_text_field($_POST['file_name']);
+    $version = sanitize_text_field($_POST['version'] ?? '');
+    $file_type = sanitize_text_field($_POST['file_type'] ?? 'player'); // 'player' or 'omid'
+    $file_name = basename(sanitize_text_field($_POST['file_name'] ?? ''));
     $omid_version = isset($_POST['omid_version']) ? sanitize_text_field($_POST['omid_version']) : '1.4.12';
     $cdn_base = !empty($_POST['cdn_base']) ? esc_url_raw($_POST['cdn_base']) : 'https://ssl.p.jwpcdn.com';
     $cdn_base = rtrim($cdn_base, '/');
 
-    if (empty($version) || empty($file_name)) {
-        wp_send_json_error('Missing required parameters.');
+    if (empty($version) || empty($file_name) || strpos($file_name, '..') !== false || !preg_match('/^[a-zA-Z0-9._-]+$/', $file_name)) {
+        wp_send_json_error('Missing or invalid required parameters.');
+    }
+
+    $allowed_exts = ['js', 'css', 'swf', 'wasm', 'json', 'map'];
+    $ext = strtolower(pathinfo($file_name, PATHINFO_EXTENSION));
+    if (!in_array($ext, $allowed_exts, true)) {
+        wp_send_json_error('Invalid file extension.');
     }
 
     $player_dir = sunplex_get_player_directory();
@@ -2200,18 +2302,34 @@ function sunplex_download_jw_file() {
 
     $dest_file = $dest_dir . $file_name;
 
-    // Perform Download
-    $response = wp_remote_get($cdn_url, array('timeout' => 30));
+    // Perform Download with browser-like User-Agent and single retry on 429/5xx
+    $req_args = array(
+        'timeout' => 30,
+        'headers' => array(
+            'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+            'Accept'     => '*/*',
+        ),
+    );
+    $response = wp_remote_get($cdn_url, $req_args);
     if (is_wp_error($response)) {
         wp_send_json_error('Download failed: ' . $response->get_error_message());
     }
 
     $code = wp_remote_retrieve_response_code($response);
+    if ($code === 429 || $code >= 500) {
+        usleep(500000);
+        $response = wp_remote_get($cdn_url, $req_args);
+        if (is_wp_error($response)) {
+            wp_send_json_error('Download failed: ' . $response->get_error_message());
+        }
+        $code = wp_remote_retrieve_response_code($response);
+    }
+
     if ($code !== 200) {
-        // If optional file returns 404, we skip it gracefully
+        // If optional file returns 404 or CDN blocks/rate-limits, log exact HTTP status
         wp_send_json_success(array(
             'skipped' => true,
-            'message' => 'File not found on CDN (skipped)'
+            'message' => ($code === 404) ? 'File not found on CDN (HTTP 404 skipped)' : 'CDN returned HTTP ' . $code . ' (skipped)'
         ));
         return;
     }

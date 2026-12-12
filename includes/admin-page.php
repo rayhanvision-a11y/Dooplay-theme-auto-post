@@ -95,14 +95,6 @@ if ( ! defined( 'ABSPATH' ) ) exit;
                                 <option value="Vietnamese">Vietnamese Movies</option>
                             </select>
                         </div>
-                        <div id="gen-movie-south-indian-wrapper" style="display:none; width:100%;">
-                            <select id="gen-movie-south-indian-lang" style="width:100%; font-size:13px; height:40px; padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-family:inherit; color:#1e293b; box-sizing:border-box; cursor:pointer;">
-                                <option value="Tamil">Tamil Movies</option>
-                                <option value="Telugu">Telugu Movies</option>
-                                <option value="Malayalam">Malayalam Movies</option>
-                                <option value="Kannada">Kannada Movies</option>
-                            </select>
-                        </div>
                         <button type="button" id="generate-movie-link-btn" class="button" style="height:42px; background:#f0f9ff; border:1px solid #bfdbfe; border-radius:8px; color:#1d4ed8; font-size:13px; font-weight:600; display:flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; transition:all 0.2s; box-shadow:none; width:100%;">
                             <span class="dashicons dashicons-plus-alt2" style="font-size:16px; width:16px; height:16px; display:inline-flex; align-items:center; justify-content:center; line-height:1; margin:0;"></span> Generate & Add Link
                         </button>
@@ -539,14 +531,6 @@ Inception.2010.720p.mkv" style="min-height:120px; background:#f8fafc; border:1px
                                     <option value="Ukraine">Ukraine Movies</option>
                                     <option value="Uruguayan">Uruguayan Movies</option>
                                     <option value="Vietnamese">Vietnamese Movies</option>
-                                </select>
-                            </div>
-                            <div id="gen-series-south-indian-wrapper" style="display:none; width:100%;">
-                                <select id="gen-series-south-indian-lang" style="width:100%; font-size:12px; height:36px; padding:6px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; font-family:inherit; color:#1e293b; box-sizing:border-box; cursor:pointer;">
-                                    <option value="Tamil">Tamil Movies</option>
-                                    <option value="Telugu">Telugu Movies</option>
-                                    <option value="Malayalam">Malayalam Movies</option>
-                                    <option value="Kannada">Kannada Movies</option>
                                 </select>
                             </div>
                             <button type="button" id="generate-series-link-btn" class="button" style="height:38px; background:#f0f9ff; border:1px solid #bfdbfe; border-radius:8px; color:#1d4ed8; font-size:12px; font-weight:600; display:flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; transition:all 0.2s; box-shadow:none; width:100%;">

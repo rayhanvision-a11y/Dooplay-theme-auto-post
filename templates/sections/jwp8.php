@@ -6,7 +6,10 @@ $enable_skip_buttons = (get_option('sunplex_player_skip_buttons', 'yes') === 'ye
 $enable_hold_speed = (get_option('sunplex_player_hold_speed', 'yes') === 'yes');
 $enable_full_names = (get_option('sunplex_player_full_names', 'no') === 'yes');
 $enable_ads_system = (get_option('sunplex_player_ads_system', 'yes') === 'yes');
-$player_buffer_time = intval(get_option('sunplex_player_buffer_time', 60));
+$player_buffer_time = intval(get_option('sunplex_player_buffer_time', 300));
+if ($player_buffer_time <= 0) {
+    $player_buffer_time = 300;
+}
 
 $player_version = get_option('sunplex_jw_player_version', '8.49.0');
 $player_base_url = home_url('/player/v/' . $player_version . '/');
@@ -19,161 +22,273 @@ $player_base_url = home_url('/player/v/' . $player_version . '/');
         <script>
         (function() {
             try {
-                let originalPush = Array.prototype.push;
-                let customArray = [];
-                
-                Object.defineProperty(customArray, 'push', {
-                    configurable: true,
-                    enumerable: true,
-                    get: function() {
-                        const currentPush = originalPush;
-                        return function(chunkData) {
+                var targetBuffer = <?php echo $player_buffer_time; ?>;
+                var targetMax = targetBuffer;
+                var targetSize = targetBuffer * 1024 * 1024;
+
+                var patchHlsClass = function(HlsClass) {
+                    if (!HlsClass) return;
+                    try {
+                        if (HlsClass.DefaultConfig) {
+                            HlsClass.DefaultConfig.maxBufferLength = targetBuffer;
+                            HlsClass.DefaultConfig.maxMaxBufferLength = targetMax;
+                            HlsClass.DefaultConfig.maxBufferSize = targetSize;
+                            HlsClass.DefaultConfig.frontBufferFlushThreshold = targetMax;
+                            if (HlsClass.DefaultConfig.streamController && HlsClass.DefaultConfig.streamController.prototype) {
+                                var scp = HlsClass.DefaultConfig.streamController.prototype;
+                                scp.getMaxBufferLength = function() { return targetBuffer; };
+                                scp.reduceMaxBufferLength = function() { return false; };
+                                try {
+                                    Object.defineProperty(scp, 'maxBufferLength', {
+                                        configurable: true,
+                                        enumerable: true,
+                                        get: function() { return targetBuffer; },
+                                        set: function() {}
+                                    });
+                                } catch(e) {}
+                            }
+                        }
+                    } catch(e) {}
+                };
+
+                var patchProviderProto = function(proto) {
+                    if (!proto) return;
+                    try {
+                        Object.defineProperty(proto, 'maxBufferLength', {
+                            configurable: true,
+                            enumerable: true,
+                            get: function() { return targetBuffer; },
+                            set: function(val) {
+                                if (this.hlsjs && this.hlsjs.config) {
+                                    this.hlsjs.config.maxBufferLength = targetBuffer;
+                                    this.hlsjs.config.maxMaxBufferLength = targetMax;
+                                    this.hlsjs.config.maxBufferSize = targetSize;
+                                    this.hlsjs.config.frontBufferFlushThreshold = targetMax;
+                                }
+                            }
+                        });
+
+                        var origInitHlsjs = proto.initHlsjs;
+                        if (origInitHlsjs && !proto._initHlsjsPatched) {
+                            proto._initHlsjsPatched = true;
+                            proto.initHlsjs = function(item) {
+                                if (this.jwConfig) {
+                                    if (!this.jwConfig.hlsjsConfig) this.jwConfig.hlsjsConfig = {};
+                                    this.jwConfig.hlsjsConfig.maxBufferLength = targetBuffer;
+                                    this.jwConfig.hlsjsConfig.maxMaxBufferLength = targetMax;
+                                    this.jwConfig.hlsjsConfig.maxBufferSize = targetSize;
+                                    this.jwConfig.hlsjsConfig.frontBufferFlushThreshold = targetMax;
+                                }
+                                var res = origInitHlsjs.apply(this, arguments);
+                                if (this.hlsjs) {
+                                    if (this.hlsjs.config) {
+                                        this.hlsjs.config.maxBufferLength = targetBuffer;
+                                        this.hlsjs.config.maxMaxBufferLength = targetMax;
+                                        this.hlsjs.config.maxBufferSize = targetSize;
+                                        this.hlsjs.config.frontBufferFlushThreshold = targetMax;
+                                    }
+                                    if (this.hlsjs.streamController) {
+                                        this.hlsjs.streamController.getMaxBufferLength = function() { return targetBuffer; };
+                                        this.hlsjs.streamController.reduceMaxBufferLength = function() { return false; };
+                                    }
+                                }
+                                return res;
+                            };
+                        }
+
+                        var origLoad = proto.load;
+                        if (origLoad && !proto._loadPatched) {
+                            proto._loadPatched = true;
+                            proto.load = function(item) {
+                                var res = origLoad.apply(this, arguments);
+                                if (this.hlsjs) {
+                                    if (this.hlsjs.config) {
+                                        this.hlsjs.config.maxBufferLength = targetBuffer;
+                                        this.hlsjs.config.maxMaxBufferLength = targetMax;
+                                        this.hlsjs.config.maxBufferSize = targetSize;
+                                        this.hlsjs.config.frontBufferFlushThreshold = targetMax;
+                                    }
+                                    if (this.hlsjs.streamController) {
+                                        this.hlsjs.streamController.getMaxBufferLength = function() { return targetBuffer; };
+                                        this.hlsjs.streamController.reduceMaxBufferLength = function() { return false; };
+                                    }
+                                }
+                                return res;
+                            };
+                        }
+                    } catch(e) {}
+                };
+
+                var patchChunkModules = function(modules) {
+                    if (!modules) return;
+
+                    // 1. Explicitly hook Module 4931 (JW 8.49) & Module 741 (JW 8.51)
+                    if (modules[4931]) {
+                        var orig4931 = modules[4931];
+                        modules[4931] = function(i, r, n) {
+                            orig4931.apply(this, arguments);
+                            r.xz = function() { return targetBuffer; };
+                            r.dw = function() { return Math.min(targetBuffer, 30); };
+                        };
+                    }
+                    if (modules[741]) {
+                        var orig741 = modules[741];
+                        modules[741] = function(i, r, a) {
+                            orig741.apply(this, arguments);
                             try {
-                                const modules = chunkData[1];
-                                if (modules) {
-                                     for (let moduleId in modules) {
-                                         const originalModule = modules[moduleId];
+                                var proto = r.default ? r.default.prototype : (r.prototype || null);
+                                patchProviderProto(proto);
+                            } catch(e) {}
+                        };
+                    }
+                    if (modules[5679]) {
+                        var orig5679 = modules[5679];
+                        modules[5679] = function(module, exports) {
+                            orig5679.apply(this, arguments);
+                            try {
+                                var exp = (module && module.exports) ? module.exports : exports;
+                                var target = exp && (exp.default || exp);
+                                if (!target && typeof window !== 'undefined') target = window.Hls;
+                                patchHlsClass(target);
+                            } catch(e) {}
+                        };
+                    }
 
-                                         let isStatsModule = false;
-                                         try {
-                                             const testStr = originalModule.toString();
-                                             if (testStr.indexOf('SunPlex Hijacked') === -1 && (testStr.indexOf('Buffer Health') !== -1 || testStr.indexOf('label:"Buffer Health"') !== -1)) {
-                                                 isStatsModule = true;
-                                             }
-                                         } catch(e){}
+                    // 2. Intercept Stats for Nerds and all Hls DefaultConfig across all modules
+                    for (var modId in modules) {
+                        try {
+                            var fnStr = modules[modId].toString();
+                            if (fnStr.indexOf('Buffer Health') !== -1 || fnStr.indexOf('buffer:') !== -1 || fnStr.indexOf('DefaultConfig') !== -1 || fnStr.indexOf('initHlsjs') !== -1 || fnStr.indexOf('maxMaxBufferLength') !== -1) {
+                                (function(mId, origFn) {
+                                    modules[mId] = function(module, exports, __webpack_require__) {
+                                        origFn.apply(this, arguments);
+                                        try {
+                                            var exp = (module && module.exports) ? module.exports : exports;
+                                            var targetObj = exp && (exp.default || exp);
+                                            if (targetObj) {
+                                                if (targetObj.DefaultConfig) {
+                                                    patchHlsClass(targetObj);
+                                                }
+                                                if (targetObj.prototype && targetObj.prototype.initHlsjs) {
+                                                    patchProviderProto(targetObj.prototype);
+                                                }
+                                                if (targetObj.buffer) {
+                                                    targetObj.buffer.fn = function(e) {
+                                                        var v = 0;
+                                                        var ve = (e && e.getVideoElement && e.getVideoElement()) || document.querySelector('video');
+                                                        if (ve && ve.buffered && ve.buffered.length) {
+                                                            var cur = ve.currentTime || 0;
+                                                            for (var i = 0; i < ve.buffered.length; i++) {
+                                                                if (ve.buffered.start(i) <= cur && ve.buffered.end(i) >= cur) {
+                                                                    v = ve.buffered.end(i) - cur;
+                                                                    break;
+                                                                }
+                                                            }
+                                                        }
+                                                        return v.toFixed(2) + 's';
+                                                    };
+                                                    targetObj.buffer.chart = function(e) {
+                                                        var v = 0;
+                                                        var ve = (e && e.getVideoElement && e.getVideoElement()) || document.querySelector('video');
+                                                        if (ve && ve.buffered && ve.buffered.length) {
+                                                            var cur = ve.currentTime || 0;
+                                                            for (var i = 0; i < ve.buffered.length; i++) {
+                                                                if (ve.buffered.start(i) <= cur && ve.buffered.end(i) >= cur) {
+                                                                    v = ve.buffered.end(i) - cur;
+                                                                    break;
+                                                                }
+                                                            }
+                                                        }
+                                                        return v;
+                                                    };
+                                                }
+                                            }
+                                        } catch (e) {}
+                                    };
+                                })(modId, modules[modId]);
+                            }
+                        } catch(e) {}
+                    }
+                };
 
-                                         if (isStatsModule) {
-                                             try {
-                                                 const originalCode = originalModule.toString();
-                                                  const limit = <?php echo $player_buffer_time; ?>;
-                                                  const targetRegex = /buffer\s*:\s*\{\s*label\s*:\s*["']Buffer Health["']\s*,\s*fullWidth\s*:\s*!0\s*,\s*(?:fn:\s*function|fn)\s*\([^)]*\)\s*\{[\s\S]*?(?:chart:\s*function|chart)\s*\([^)]*\)\s*\{[\s\S]*?\}\s*\}/;
-                                                  const replacementString = 'buffer:{label:"Buffer Health",fullWidth:!0,fn:function(e){/* SunPlex Hijacked */var limit=' + limit + ';var v=0;if(e){if(typeof e.getBuffer==="function"&&typeof e.getDuration==="function"){var bp=e.getBuffer(),dur=e.getDuration();if(dur>0&&bp>0){var cur=e.getPosition?e.getPosition():0;var bs=(bp/100)*dur-cur;if(bs>0)v=Math.min(bs,limit);}}if(v===0){var t=e.buffered||(e.getVideoElement&&e.getVideoElement().buffered);if(!t){var ve=document.querySelector("video");if(ve)t=ve.buffered;}if(t&&t.length){var cur=e.currentTime||(e.getPosition?e.getPosition():0)||0;for(var i=0;i<t.length;i++){if(t.start(i)<=cur&&t.end(i)>=cur){v=t.end(i)-cur;break;}}}}}if(v>limit)v=limit;return v.toFixed(2)+"s";},chart:function(e){var limit=' + limit + ';var v=0;if(e){if(typeof e.getBuffer==="function"&&typeof e.getDuration==="function"){var bp=e.getBuffer(),dur=e.getDuration();if(dur>0&&bp>0){var cur=e.getPosition?e.getPosition():0;var bs=(bp/100)*dur-cur;if(bs>0)v=Math.min(bs,limit);}}if(v===0){var t=e.buffered||(e.getVideoElement&&e.getVideoElement().buffered);if(!t){var ve=document.querySelector("video");if(ve)t=ve.buffered;}if(t&&t.length){var cur=e.currentTime||(e.getPosition?e.getPosition():0)||0;for(var i=0;i<t.length;i++){if(t.start(i)<=cur&&t.end(i)>=cur){v=t.end(i)-cur;break;}}}}}if(v>limit)v=limit;return v;}}';
-                                                  
-                                                  const modifiedCode = originalCode.replace(targetRegex, replacementString);
-                                                  const cleanCode = modifiedCode.replace(/^[^(]*/, 'function');
-                                                  modules[moduleId] = (0, eval)('(' + cleanCode + ')');
-                                                  continue;
-                                              } catch (err) {}
-                                          }
+                var hookChunkArray = function(globalObj, chunkName) {
+                    var existing = Array.isArray(globalObj[chunkName]) ? globalObj[chunkName] : [];
 
-                                          modules[moduleId] = function(module, exports, __webpack_require__) {
-                                             try {
-                                                 originalModule.apply(this, arguments);
-                                                 const actualExports = module && module.exports;
-                                                 if (actualExports) {
-                                                     // Hijack maxBufferLength setter on the provider prototype to lock it to our custom time
-                                                     let providerCtor = null;
-                                                     if (typeof actualExports === 'function') {
-                                                         providerCtor = actualExports;
-                                                     } else if (actualExports && actualExports.default && typeof actualExports.default === 'function') {
-                                                         providerCtor = actualExports.default;
-                                                     }
-                                                     
-                                                     if (providerCtor && providerCtor.prototype) {
-                                                         const proto = providerCtor.prototype;
-                                                         if ('maxBufferLength' in proto || 'setPlaybackRate' in proto || Object.getOwnPropertyDescriptor(proto, 'maxBufferLength')) {
-                                                             const targetTime = <?php echo $player_buffer_time; ?>;
-                                                             const targetMax = targetTime + 2;
-                                                             const targetSize = 250 * 1024 * 1024;
-                                                             Object.defineProperty(proto, 'maxBufferLength', {
-                                                                 configurable: true,
-                                                                 enumerable: true,
-                                                                 get: function() {
-                                                                     return this.hlsjs ? this.hlsjs.config.maxMaxBufferLength : targetMax;
-                                                                 },
-                                                                 set: function(val) {
-                                                                     // Update hlsjsConfig configuration object used during setup
-                                                                     if (this.hlsjsConfig) {
-                                                                         this.hlsjsConfig.maxMaxBufferLength = targetMax;
-                                                                         this.hlsjsConfig.maxBufferLength = targetTime;
-                                                                         this.hlsjsConfig.maxBufferSize = targetSize;
-                                                                         this.hlsjsConfig.backBufferLength = 30;
-                                                                     }
-                                                                     // Update the active Hls instance config object
-                                                                     if (this.hlsjs) {
-                                                                         this.hlsjs.config.maxMaxBufferLength = targetMax;
-                                                                         this.hlsjs.config.maxBufferLength = targetTime;
-                                                                         this.hlsjs.config.maxBufferSize = targetSize;
-                                                                         this.hlsjs.config.backBufferLength = 30;
-                                                                     }
-                                                                 }
-                                                             });
+                    var lockArrayPush = function(arr) {
+                        if (!arr || arr._spPushLocked) return;
+                        arr._spPushLocked = true;
 
-                                                             // Also hijack initHlsjs on the prototype to force-inject config
-                                                             if (proto.initHlsjs) {
-                                                                 const originalInit = proto.initHlsjs;
-                                                                 proto.initHlsjs = function(item) {
-                                                                     try {
-                                                                         if (this.jwConfig) {
-                                                                             this.jwConfig.hlsjsConfig = this.jwConfig.hlsjsConfig || {};
-                                                                             this.jwConfig.hlsjsConfig.maxBufferLength = targetTime;
-                                                                             this.jwConfig.hlsjsConfig.maxMaxBufferLength = targetMax;
-                                                                             this.jwConfig.hlsjsConfig.maxBufferSize = targetSize;
-                                                                             this.jwConfig.hlsjsConfig.backBufferLength = 30;
-                                                                         }
-                                                                         this.hlsjsConfig = this.hlsjsConfig || {};
-                                                                         this.hlsjsConfig.maxBufferLength = targetTime;
-                                                                         this.hlsjsConfig.maxMaxBufferLength = targetMax;
-                                                                         this.hlsjsConfig.maxBufferSize = targetSize;
-                                                                         this.hlsjsConfig.backBufferLength = 30;
-                                                                     } catch (err) {}
-                                                                     
-                                                                     originalInit.apply(this, arguments);
-                                                                     
-                                                                     try {
-                                                                         if (this.hlsjs && this.hlsjs.config) {
-                                                                             this.hlsjs.config.maxBufferLength = targetTime;
-                                                                             this.hlsjs.config.maxMaxBufferLength = targetMax;
-                                                                             this.hlsjs.config.maxBufferSize = targetSize;
-                                                                             this.hlsjs.config.backBufferLength = 30;
-                                                                         }
-                                                                     } catch (err) {}
-                                                                 };
-                                                             }
-                                                         }
-                                                     }
+                        for (var i = 0; i < arr.length; i++) {
+                            try {
+                                if (arr[i] && arr[i][1]) {
+                                    patchChunkModules(arr[i][1]);
+                                }
+                            } catch(e) {}
+                        }
 
-                                                     // Hls.js constructor exports usually have DefaultConfig
-                                                     const target = actualExports.DefaultConfig || (actualExports.default && actualExports.default.DefaultConfig) || (typeof actualExports === 'function' && actualExports.DefaultConfig ? actualExports.DefaultConfig : null);
-                                                     if (target) {
-                                                         try {
-                                                             const targetTime = <?php echo $player_buffer_time; ?>;
-                                                             target.maxBufferLength = targetTime;
-                                                             target.maxMaxBufferLength = targetTime + 2;
-                                                             target.maxBufferSize = 250 * 1024 * 1024;
-                                                             target.backBufferLength = 30;
-                                                         } catch (e) {}
-                                                     }
-                                              }
-                                         } catch (err) {}
-                                         };
-                                     }
-                                 }
-                             } catch(e) {}
-                             return currentPush.apply(customArray, arguments);
-                         };
-                     },
-                     set: function(val) {
-                         originalPush = val;
-                     }
-                 });
+                        var currentPush = (typeof arr.push === 'function') ? arr.push : Array.prototype.push;
+                        var isPushing = false;
+                        var wrappedPush = function(chunk) {
+                            if (isPushing) {
+                                return Array.prototype.push.apply(this, arguments);
+                            }
+                            isPushing = true;
+                            try {
+                                if (chunk && chunk[1]) {
+                                    patchChunkModules(chunk[1]);
+                                }
+                                return currentPush.apply(this, arguments);
+                            } finally {
+                                isPushing = false;
+                            }
+                        };
 
-                 const customChunk = customArray;
-                 window.rspackChunkjwplayer = customChunk;
-                 window.rspackChunk_jwplayer_core = customChunk;
-                 window.webpackChunkjwplayer = customChunk;
-                 window.webpackChunk_jwplayer_core = customChunk;
-                 window.webpackChunkjwplayer_core = customChunk;
-                 window.webpackChunk_jwplayer_controls = customChunk;
-                 window.webpackChunkjwplayer_controls = customChunk;
-                 window.webpackJsonp = customChunk;
+                        try {
+                            Object.defineProperty(arr, 'push', {
+                                configurable: true,
+                                enumerable: false,
+                                get: function() { return wrappedPush; },
+                                set: function(newPush) {
+                                    if (typeof newPush === 'function' && newPush !== wrappedPush) {
+                                        currentPush = newPush;
+                                    }
+                                }
+                            });
+                        } catch(e) {
+                            arr.push = wrappedPush;
+                        }
+                    };
 
-                 if (typeof self !== 'undefined') {
-                     self.rspackChunkjwplayer = customChunk;
-                     self.rspackChunk_jwplayer_core = customChunk;
-                     self.webpackChunkjwplayer = customChunk;
-                     self.webpackChunk_jwplayer_core = customChunk;
-                 }
+                    lockArrayPush(existing);
+
+                    try {
+                        Object.defineProperty(globalObj, chunkName, {
+                            configurable: true,
+                            enumerable: true,
+                            get: function() { return existing; },
+                            set: function(newArr) {
+                                if (newArr && newArr !== existing) {
+                                    existing = newArr;
+                                    lockArrayPush(existing);
+                                }
+                            }
+                        });
+                    } catch(e) {}
+                };
+
+                // Hook both Rspack (JW 8.51) and Webpack (JW 8.49) chunk arrays
+                hookChunkArray(window, 'rspackChunkjwplayer');
+                hookChunkArray(window, 'rspackChunk_jwplayer_core');
+                hookChunkArray(window, 'rspackChunkjwplayer_core');
+                hookChunkArray(window, 'webpackChunkjwplayer');
+                hookChunkArray(window, 'webpackChunk_jwplayer_core');
+                hookChunkArray(window, 'webpackChunkjwplayer_core');
+                if (typeof self !== 'undefined' && self !== window) {
+                    hookChunkArray(self, 'rspackChunkjwplayer');
+                    hookChunkArray(self, 'rspackChunk_jwplayer_core');
+                    hookChunkArray(self, 'webpackChunkjwplayer');
+                    hookChunkArray(self, 'webpackChunk_jwplayer_core');
+                }
             } catch (globalErr) {}
         })();
         </script>
@@ -454,6 +569,7 @@ $player_base_url = home_url('/player/v/' . $player_version . '/');
             var isPlayingAd = false;
             
             const playerSetup = {
+                title: (typeof jw !== 'undefined' && jw.title) ? jw.title : (new URLSearchParams(window.location.search).get('title') || ''),
                 image: jw.image,
                 mute: false,
                 volume: 100,
@@ -492,9 +608,17 @@ $player_base_url = home_url('/player/v/' . $player_version . '/');
     			}],
                 hlsjsConfig: {
                     maxBufferLength: <?php echo $player_buffer_time; ?>,
-                    maxMaxBufferLength: <?php echo $player_buffer_time + 2; ?>,
-                    maxBufferSize: 250 * 1024 * 1024,
-                    backBufferLength: 30
+                    maxMaxBufferLength: <?php echo $player_buffer_time; ?>,
+                    maxBufferSize: <?php echo $player_buffer_time * 1024 * 1024; ?>,
+                    backBufferLength: 0,
+                    frontBufferFlushThreshold: <?php echo $player_buffer_time; ?>
+                },
+                hlsjsdefault: {
+                    maxBufferLength: <?php echo $player_buffer_time; ?>,
+                    maxMaxBufferLength: <?php echo $player_buffer_time; ?>,
+                    maxBufferSize: <?php echo $player_buffer_time * 1024 * 1024; ?>,
+                    backBufferLength: 0,
+                    frontBufferFlushThreshold: <?php echo $player_buffer_time; ?>
                 }
             };
 
@@ -629,24 +753,145 @@ $player_base_url = home_url('/player/v/' . $player_version . '/');
             function applyRuntimeBufferConfig() {
                 try {
                     const targetTime = <?php echo $player_buffer_time; ?>;
-                    const targetMax = targetTime + 2;
-                    const targetSize = 250 * 1024 * 1024;
-                    const applyToHls = function(hlsObj) {
-                        if (!hlsObj || !hlsObj.config) return;
-                        hlsObj.config.maxBufferLength = targetTime;
-                        hlsObj.config.maxMaxBufferLength = targetMax;
-                        hlsObj.config.maxBufferSize = targetSize;
-                        hlsObj.config.backBufferLength = 30;
+                    const targetMax = <?php echo $player_buffer_time; ?>;
+                    const targetSize = <?php echo $player_buffer_time * 1024 * 1024; ?>;
+
+                    const lockConfig = function(cfg) {
+                        if (!cfg) return;
+                        try {
+                            Object.defineProperty(cfg, 'maxBufferLength', {
+                                configurable: true,
+                                enumerable: true,
+                                get: function() { return targetTime; },
+                                set: function() {}
+                            });
+                            Object.defineProperty(cfg, 'maxMaxBufferLength', {
+                                configurable: true,
+                                enumerable: true,
+                                get: function() { return targetMax; },
+                                set: function() {}
+                            });
+                            Object.defineProperty(cfg, 'maxBufferSize', {
+                                configurable: true,
+                                enumerable: true,
+                                get: function() { return targetSize; },
+                                set: function() {}
+                            });
+                        } catch(e) {
+                            cfg.maxBufferLength = targetTime;
+                            cfg.maxMaxBufferLength = targetMax;
+                            cfg.maxBufferSize = targetSize;
+                        }
+                        cfg.backBufferLength = 0;
+                        cfg.frontBufferFlushThreshold = targetMax;
                     };
 
-                    if (typeof player.getProvider === 'function') {
-                        const provider = player.getProvider();
-                        if (provider) {
-                            if (provider.hls) applyToHls(provider.hls);
-                            if (provider.hlsjs) applyToHls(provider.hlsjs);
-                            if (provider._hls) applyToHls(provider._hls);
-                            if (provider._hlsjs) applyToHls(provider._hlsjs);
-                            if (provider.controller && provider.controller.hls) applyToHls(provider.controller.hls);
+                    const applyToHls = function(hlsObj) {
+                        if (!hlsObj) return;
+
+                        // 1. Lock Hls config
+                        if (hlsObj.config) {
+                            lockConfig(hlsObj.config);
+                        }
+
+                        // 2. Lock streamController and override methods that halt buffering
+                        if (hlsObj.streamController) {
+                            const sc = hlsObj.streamController;
+                            if (sc.config) {
+                                lockConfig(sc.config);
+                            }
+                            // Force getMaxBufferLength to return target buffer time (e.g. 150s)
+                            sc.getMaxBufferLength = function() {
+                                return targetTime;
+                            };
+                            // Prevent Hls.js reduceMaxBufferLength from halving the buffer ceiling
+                            sc.reduceMaxBufferLength = function() {
+                                return false;
+                            };
+                            try {
+                                Object.defineProperty(sc, 'maxBufferLength', {
+                                    configurable: true,
+                                    enumerable: true,
+                                    get: function() { return targetTime; },
+                                    set: function() {}
+                                });
+                            } catch(e) {}
+                        }
+
+                        // 3. Lock audioStreamController if present
+                        if (hlsObj.audioStreamController) {
+                            const asc = hlsObj.audioStreamController;
+                            if (asc.config) {
+                                lockConfig(asc.config);
+                            }
+                            if (typeof asc.getMaxBufferLength === 'function') {
+                                asc.getMaxBufferLength = function() { return targetTime; };
+                            }
+                            if (typeof asc.reduceMaxBufferLength === 'function') {
+                                asc.reduceMaxBufferLength = function() { return false; };
+                            }
+                        }
+                    };
+
+                    // 0. Check window.Hls DefaultConfig if present
+                    if (typeof window.Hls !== 'undefined' && window.Hls.DefaultConfig) {
+                        window.Hls.DefaultConfig.maxBufferLength = targetTime;
+                        window.Hls.DefaultConfig.maxMaxBufferLength = targetMax;
+                        window.Hls.DefaultConfig.maxBufferSize = targetSize;
+                        window.Hls.DefaultConfig.frontBufferFlushThreshold = targetMax;
+                        if (window.Hls.DefaultConfig.streamController && window.Hls.DefaultConfig.streamController.prototype) {
+                            window.Hls.DefaultConfig.streamController.prototype.getMaxBufferLength = function() { return targetTime; };
+                            window.Hls.DefaultConfig.streamController.prototype.reduceMaxBufferLength = function() { return false; };
+                        }
+                    }
+
+                    // 1. Discover Provider from all player internal structures
+                    let provider = null;
+                    if (player) {
+                        if (player._model) {
+                            if (typeof player._model.getVideo === 'function') {
+                                provider = player._model.getVideo();
+                            }
+                            if (!provider && player._model._provider) {
+                                provider = player._model._provider;
+                            }
+                        }
+                        if (!provider && player._controller && player._controller._model) {
+                            if (typeof player._controller._model.getVideo === 'function') {
+                                provider = player._controller._model.getVideo();
+                            }
+                        }
+                        if (!provider && typeof player.getVideo === 'function') {
+                            provider = player.getVideo();
+                        }
+                        if (!provider && typeof player.getProvider === 'function') {
+                            var p = player.getProvider();
+                            if (p && typeof p === 'object') provider = p;
+                        }
+                    }
+
+                    if (provider) {
+                        if (provider.hls) applyToHls(provider.hls);
+                        if (provider.hlsjs) applyToHls(provider.hlsjs);
+                        if (provider._hls) applyToHls(provider._hls);
+                        if (provider._hlsjs) applyToHls(provider._hlsjs);
+                        if (provider.controller && provider.controller.hls) applyToHls(provider.controller.hls);
+
+                        // Intercept maxBufferLength setter on provider instance so JW Player cannot reset it to 25
+                        if (!provider._bufferLocked) {
+                            provider._bufferLocked = true;
+                            try {
+                                Object.defineProperty(provider, 'maxBufferLength', {
+                                    configurable: true,
+                                    enumerable: true,
+                                    get: function() { return targetTime; },
+                                    set: function(val) {
+                                        if (this.hlsjs) {
+                                            applyToHls(this.hlsjs);
+                                        }
+                                    }
+                                });
+                            } catch(e) {}
                         }
                     }
                 } catch(e) {}
@@ -663,42 +908,25 @@ $player_base_url = home_url('/player/v/' . $player_version . '/');
             player.on('timeupdate', applyRuntimeBufferConfig);
             function updateStatsBufferHealthOverlay() {
                 try {
-                    var maxTime = <?php echo $player_buffer_time; ?>;
                     var bufLen = 0;
-
-                    if (typeof player.getBuffer === 'function' && typeof player.getDuration === 'function') {
-                        var bp = player.getBuffer();
-                        var dur = player.getDuration();
-                        if (dur > 0 && bp > 0) {
-                            var cur = player.getPosition ? player.getPosition() : 0;
-                            var bs = (bp / 100) * dur - cur;
-                            if (bs > 0) bufLen = Math.min(bs, maxTime);
-                        }
-                    }
-
-                    if (bufLen === 0) {
-                        var container = player.getContainer ? player.getContainer() : document.getElementById('player');
-                        var mediaEl = container ? container.querySelector('video') : document.querySelector('video');
-                        if (mediaEl && mediaEl.buffered && mediaEl.buffered.length) {
-                            var cur = mediaEl.currentTime || 0;
-                            for (var i = 0; i < mediaEl.buffered.length; i++) {
-                                if (mediaEl.buffered.start(i) <= cur && mediaEl.buffered.end(i) >= cur) {
-                                    bufLen = mediaEl.buffered.end(i) - cur;
-                                    break;
-                                }
+                    var container = player.getContainer ? player.getContainer() : document.getElementById('player');
+                    var mediaEl = container ? container.querySelector('video') : document.querySelector('video');
+                    if (mediaEl && mediaEl.buffered && mediaEl.buffered.length) {
+                        var cur = mediaEl.currentTime || 0;
+                        for (var i = 0; i < mediaEl.buffered.length; i++) {
+                            if (mediaEl.buffered.start(i) <= cur && mediaEl.buffered.end(i) >= cur) {
+                                bufLen = mediaEl.buffered.end(i) - cur;
+                                break;
                             }
                         }
                     }
 
-                    if (bufLen > maxTime) bufLen = maxTime;
-
-                    var pContainer = player.getContainer ? player.getContainer() : document.getElementById('player');
-                    if (pContainer) {
-                        var statsItems = pContainer.querySelectorAll('.jw-stats-item, .jw-stats-row, tr, div, li, span');
+                    if (container) {
+                        var statsItems = container.querySelectorAll('.jw-stats-panel-content-container, .jw-stats-item, .jw-stats-row, .buffer');
                         statsItems.forEach(function(row) {
-                            if (row.textContent && (row.textContent.indexOf('Buffer Health') !== -1 || row.textContent.indexOf('Buffer health') !== -1)) {
-                                var valEl = row.querySelector('.jw-stats-value, td:last-child, span:last-child');
-                                if (valEl && valEl.children.length === 0) {
+                            if (row.textContent && (row.textContent.indexOf('Buffer Health') !== -1 || row.classList.contains('buffer'))) {
+                                var valEl = row.querySelector('span:last-child, .jw-stats-value, td:last-child');
+                                if (valEl && valEl !== row.querySelector('span:first-child')) {
                                     valEl.textContent = bufLen.toFixed(2) + 's';
                                 }
                             }
@@ -1094,8 +1322,9 @@ $player_base_url = home_url('/player/v/' . $player_version . '/');
             const isAutoplayEnabled = <?php echo $is_autoplay_enabled ? 'true' : 'false'; ?>;
             // Listen for playback time updates to trigger remaining countdown
             var countdownTriggered = false;
+            var countdownCancelled = false;
             var countdownInterval = null;
-            const countdownDuration = <?php echo $countdown_duration; ?>;
+            const countdownDuration = <?php echo ($countdown_duration > 0) ? $countdown_duration : 10; ?>;
             var secondsLeft = countdownDuration;
             var isPaused = false;
             var currentNextUrl = '';
@@ -1150,9 +1379,9 @@ $player_base_url = home_url('/player/v/' . $player_version . '/');
                 }
 
                 // 3. Autoplay Countdown Card
-                if (isAutoplayEnabled && duration > (countdownDuration + 10) && remaining <= countdownDuration && !countdownTriggered) {
+                if (isAutoplayEnabled && duration > (countdownDuration + 5) && remaining <= countdownDuration && !countdownTriggered && !countdownCancelled) {
                     countdownTriggered = true;
-                    showNextEpisodeCard(remaining);
+                    showNextEpisodeCard(countdownDuration);
                 }
             });
 
@@ -1161,7 +1390,7 @@ $player_base_url = home_url('/player/v/' . $player_version . '/');
                 const nextUrl = urlParams.get('next_url');
                 const nextTitle = urlParams.get('next_title') || 'Next Episode';
 
-                if (!nextUrl) return;
+                if (!nextUrl || countdownCancelled) return;
                 currentNextUrl = nextUrl;
 
                 let card = document.querySelector('.next-episode-card');
@@ -1176,12 +1405,12 @@ $player_base_url = home_url('/player/v/' . $player_version . '/');
                             </div>
                             <div class="next-card-timer-container">
                                 <div class="countdown-circle-wrapper">
-                                    <svg width="68" height="68" viewBox="0 0 68 68">
-                                        <circle class="countdown-circle-bg" cx="34" cy="34" r="28" fill="none" stroke="rgba(255, 255, 255, 0.15)" stroke-width="4" />
-                                        <circle class="countdown-circle-progress" cx="34" cy="34" r="28" fill="none" stroke="#ff5c00" stroke-width="4" stroke-dasharray="175.93" stroke-dashoffset="0" stroke-linecap="round" />
-                                    </svg>
-                                    <div class="timer-number animate">${countdownDuration}</div>
-                                </div>
+                                     <svg width="68" height="68" viewBox="0 0 68 68">
+                                         <circle class="countdown-circle-bg" cx="34" cy="34" r="28" fill="none" stroke="rgba(255, 255, 255, 0.15)" stroke-width="4" />
+                                         <circle class="countdown-circle-progress" cx="34" cy="34" r="28" fill="none" stroke="#ff5c00" stroke-width="4" stroke-dasharray="175.93" stroke-dashoffset="0" stroke-linecap="round" />
+                                     </svg>
+                                     <div class="timer-number animate">${countdownDuration}</div>
+                                 </div>
                             </div>
                         </div>
                         <div class="next-card-actions">
@@ -1215,8 +1444,7 @@ $player_base_url = home_url('/player/v/' . $player_version . '/');
                     }
                 }
 
-                secondsLeft = Math.round(initialRemaining);
-                if (secondsLeft > countdownDuration) secondsLeft = countdownDuration;
+                secondsLeft = countdownDuration;
                 updateTimerText(secondsLeft);
 
                 // Cancel button listener
@@ -1225,6 +1453,7 @@ $player_base_url = home_url('/player/v/' . $player_version . '/');
                     e.stopPropagation();
                     card.classList.remove('active');
                     clearInterval(countdownInterval);
+                    countdownCancelled = true;
                     countdownTriggered = true; 
                 });
 
@@ -1333,14 +1562,28 @@ $player_base_url = home_url('/player/v/' . $player_version . '/');
             });
 
             function triggerPostAdComplete() {
-                if (isAutoplayEnabled) {
+                if (isAutoplayEnabled && !countdownCancelled) {
                     const urlParams = new URLSearchParams(window.location.search);
                     const nextUrl = urlParams.get('next_url');
                     const card = document.querySelector('.next-episode-card');
                     
-                    if (nextUrl && (!countdownTriggered || (card && card.classList.contains('active')))) {
-                        clearInterval(countdownInterval);
-                        redirectToNext(nextUrl);
+                    if (nextUrl) {
+                        // If card is already showing and counting down, let the countdown finish smoothly - DO NOT instantly redirect!
+                        if (card && card.classList.contains('active')) {
+                            if (typeof player.pause === 'function') {
+                                player.pause();
+                            }
+                            return;
+                        }
+
+                        // If countdown was never triggered, trigger it now with full duration
+                        if (!countdownTriggered) {
+                            countdownTriggered = true;
+                            if (typeof player.pause === 'function') {
+                                player.pause();
+                            }
+                            showNextEpisodeCard(countdownDuration);
+                        }
                     }
                 }
             }

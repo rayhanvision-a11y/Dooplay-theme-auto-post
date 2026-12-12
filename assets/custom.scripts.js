@@ -93,10 +93,15 @@ jQuery(document).ready(function($) {
         var spPollCount = 0;
         var spPollTimer = setInterval(function() {
             spPollCount++;
+            var hasUnprocessed = false;
             $('iframe').each(function() {
-                updatePlayerIframeSource(this);
+                if (!this.dataset.spProcessed) {
+                    hasUnprocessed = true;
+                    updatePlayerIframeSource(this);
+                }
             });
-            if (spPollCount >= 10) clearInterval(spPollTimer); // stop after 5s
+            // Stop early if no unprocessed iframes remain or max retries reached
+            if (!hasUnprocessed || spPollCount >= 10) clearInterval(spPollTimer);
         }, 500);
 
         if (isEpisode) {

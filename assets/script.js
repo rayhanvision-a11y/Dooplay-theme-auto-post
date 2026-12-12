@@ -171,7 +171,16 @@ function sunplex_inject_trailer($item, key) {
         $yw.html($vid).addClass('tr-yt-ready');
         var v = $vid[0]; v.volume = window.TR_MUTED ? 0 : window.TR_VOL / 100; v.muted = window.TR_MUTED;
     } else {
+        var tStart = parseInt($item.data('trailer-start'), 10);
+        var tEnd   = parseInt($item.data('trailer-end'), 10);
+
         var src = 'https://www.youtube.com/embed/' + key + '?autoplay=1&mute=' + (window.TR_MUTED ? 1 : 0) + '&controls=0&rel=0&showinfo=0&iv_load_policy=3&modestbranding=1&enablejsapi=1&playsinline=1';
+        if (!isNaN(tStart) && tStart > 0) {
+            src += '&start=' + tStart;
+        }
+        if (!isNaN(tEnd) && tEnd > 0) {
+            src += '&end=' + tEnd;
+        }
         var $ifr = jQuery('<iframe src="' + src + '" frameborder="0" allow="autoplay; encrypted-media"></iframe>');
         
         $yw.html($ifr).addClass('tr-yt-ready');
