@@ -1,9 +1,9 @@
-﻿<?php
+<?php
 /**
  * Plugin Name: SunPlex Studio
  * Plugin URI: https://sunplex.net
  * Description: Ultimate Auto Importer, Premium Sliders, and Live Search engine for Sunplex.
- * Version: 1.0.1
+ * Version: 1.0.2
  * Author: SunPlex Developer
  * Text Domain: sunplex-studio
  */
@@ -206,12 +206,21 @@ function sp_get_raw_site_url() {
 
 function sp_get_image_url($path) {
     if (empty($path)) return '';
-    $path = trim($path);
+    $path = trim((string) $path);
     if (strpos($path, 'http') === 0) return sp_normalize_generated_url($path);
 
     // If the path already includes wp-content, normalize and use site_url
     if (strpos($path, 'wp-content') !== false) {
         $url = site_url('/' . ltrim($path, '/'));
+    } elseif (preg_match('#^/?[a-zA-Z0-9_-]{10,}\.(jpe?g|png|webp)$#i', $path)) {
+        // TMDB relative poster/backdrop path (e.g. /kXfqcdQKsToO0OUXHcrrNCHDBzO.jpg)
+        $upload_dir = wp_upload_dir();
+        $local_file = trailingslashit($upload_dir['basedir']) . ltrim($path, '/');
+        if (file_exists($local_file)) {
+            $url = site_url('/wp-content/uploads/' . ltrim($path, '/'));
+        } else {
+            return 'https://image.tmdb.org/t/p/w500/' . ltrim($path, '/');
+        }
     } else {
         // Otherwise assume it's a path relative to uploads
         $url = site_url('/wp-content/uploads/' . ltrim($path, '/'));
@@ -227,7 +236,17 @@ function sp_get_image_url($path) {
 
 function sp_get_fresh_poster_url($post_id, $stored_url = '') {
     $stored_url = sp_normalize_generated_url((string) $stored_url);
-    if ($stored_url && strpos($stored_url, 'assets/img/placeholder.png') === false) {
+    $is_valid_stored = ($stored_url !== '' && strpos($stored_url, 'assets/img/placeholder.png') === false);
+
+    // Detect broken /wp-content/uploads/<tmdb-filename>.jpg stored from earlier indexing
+    if ($is_valid_stored && preg_match('#/wp-content/uploads/([a-zA-Z0-9_-]{10,}\.(?:jpe?g|png|webp))$#i', $stored_url, $m)) {
+        $upload_dir = wp_upload_dir();
+        if (!file_exists(trailingslashit($upload_dir['basedir']) . $m[1])) {
+            $is_valid_stored = false;
+        }
+    }
+
+    if ($is_valid_stored) {
         return $stored_url;
     }
 
@@ -239,9 +258,16 @@ function sp_get_fresh_poster_url($post_id, $stored_url = '') {
     if (!$poster) {
         $poster = get_post_meta($post_id, $is_episode ? 'dt_backdrop' : 'dt_poster', true);
     }
+    if (!$poster) {
+        $poster = get_post_meta($post_id, $is_episode ? 'imagenes' : 'poster', true);
+    }
 
     $poster_url = sp_get_image_url($poster);
-    return $poster_url ?: $stored_url;
+    if ($poster_url) {
+        return $poster_url;
+    }
+
+    return $is_valid_stored ? $stored_url : '';
 }
 
 function sp_get_fresh_rating($post_id, $stored_rating = '') {
@@ -520,7 +546,7 @@ function sp_sliders_get_trailer_key($id, $type) {
 }
 
 function sp_sliders_get_upcoming($type = 'movie') {
-    $cache_key = 'sp_up_v26_' . $type;
+    $cache_key = 'sp_up_v27_' . $type;
     $cached = sp_cache_get($cache_key);
     if ($cached !== false) return $cached;
 
@@ -541,6 +567,18 @@ function sp_sliders_get_upcoming($type = 'movie') {
     }
     $body = wp_remote_retrieve_body($res);
     $items = json_decode($body, true)['results'] ?? [];
+
+    // Sort chronologically by release date ascending (earliest release first)
+    usort($items, function($a, $b) use ($type) {
+        $key = ($type === 'movie') ? 'release_date' : 'first_air_date';
+        $da = !empty($a[$key]) ? strtotime($a[$key]) : PHP_INT_MAX;
+        $db = !empty($b[$key]) ? strtotime($b[$key]) : PHP_INT_MAX;
+        if ($da === $db) {
+            return ($b['popularity'] ?? 0) <=> ($a['popularity'] ?? 0);
+        }
+        return $da <=> $db;
+    });
+
     foreach ($items as &$i) {
         $i['media_type'] = $type;
         $i['trailer_key'] = sp_sliders_get_trailer_key($i['id'], $type);
@@ -2556,7 +2594,7 @@ function sp_index_post_data($post_id, $post = null, $update = null) {
     }
     $poster_url = sp_get_image_url($poster);
     if (empty($poster_url)) {
-        $poster_url = SP_SLIDERS_URL . 'assets/img/placeholder.png';
+        $poster_url = '';
     }
 
     $permalink = get_permalink($post_id);
@@ -3255,7 +3293,7 @@ function sp_rest_suggestions($request) {
         $suggestions[] = [
             'title'     => html_entity_decode($r['title'], ENT_QUOTES, 'UTF-8'),
             'id'        => $r['post_id'],
-            'poster'    => $r['poster_url'],
+            'poster'    => sp_get_fresh_poster_url((int) $r['post_id'], $r['poster_url']),
             'year'      => $r['release_year'],
             'type'      => $r['post_type'],
             'permalink' => get_permalink($r['post_id']),
@@ -3463,7 +3501,7 @@ function sp_rest_advanced_search($request) {
             'id'        => $r['post_id'],
             'post_id'   => $r['post_id'],
             'title'     => $r['title'],
-            'poster'    => $r['poster_url'],
+            'poster'    => sp_get_fresh_poster_url((int) $r['post_id'], $r['poster_url']),
             'poster_url' => $r['poster_url'],
             'permalink' => $r['permalink'],
             'year'      => $r['release_year'],
@@ -4311,7 +4349,7 @@ function sp_get_advanced_search_page_results($args = []) {
         $results[] = [
             'id'        => $r['post_id'],
             'title'     => html_entity_decode($r['title'], ENT_QUOTES, 'UTF-8'),
-            'poster'    => $r['poster_url'],
+            'poster'    => sp_get_fresh_poster_url((int) $r['post_id'], $r['poster_url']),
             'permalink' => $r['permalink'],
             'year'      => $r['release_year'],
             'date'      => $full_date ?: $r['release_year'],
