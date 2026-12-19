@@ -35,7 +35,7 @@ add_action('admin_init', function() {
                 'primary_color' => '#fb4c01',
                 'badge_text' => 'Top Trending',
                 'show_rank' => 'yes',
-                'show_quality' => 'yes',
+                'show_quality' => 'no',
                 'location' => 'home'
             ],
             'featured_carousel' => [

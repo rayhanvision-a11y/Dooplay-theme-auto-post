@@ -3,7 +3,7 @@
  * Plugin Name: SunPlex Studio
  * Plugin URI: https://sunplex.net
  * Description: Ultimate Auto Importer, Premium Sliders, and Live Search engine for Sunplex.
- * Version: 1.0.2
+ * Version: 1.0.3
  * Author: SunPlex Developer
  * Text Domain: sunplex-studio
  */
@@ -954,6 +954,12 @@ function sp_ajax_slider_tab() {
         wp_send_json_success($cached_html);
     }
     
+    if ($mode === 'trending') {
+        $qual = false;
+        if (empty($badge)) {
+            $badge = 'Top Trending';
+        }
+    }
     $items = ($mode === 'upcoming') ? sp_sliders_get_upcoming($val) : sp_sliders_get_trending($val, 20);
     ob_start(); 
     sp_sliders_render_items($items, $badge, $rank, $qual, ($mode === 'upcoming'));
@@ -1035,15 +1041,20 @@ add_shortcode('sunplex_trending', function($atts) {
     $a = shortcode_atts([
         'title'         => 'Global Trending',
         'items'         => '20',
-        'badge'         => 'Trending',
+        'badge'         => 'Top Trending',
         'quality'       => 'no',
         'rank'          => 'yes'
     ], $atts);
 
+    $a['quality'] = 'no';
+    if (empty($a['badge'])) {
+        $a['badge'] = 'Top Trending';
+    }
+
     $items = sp_sliders_get_trending('day'); 
     ob_start(); ?>
-    <div class="tr-wrap sp-trending-slider notranslate" data-rank="<?php echo $a['rank']; ?>" data-quality="<?php echo $a['quality']; ?>" data-badge="<?php echo esc_attr($a['badge']); ?>">
-        <div class="tr-ambient-bg" style="pointer-events: none !important;"></div><div class="tr-head"><h2 class="tr-title-lbl"><?php echo esc_html($a['title']); ?></h2><div class="tr-tabs"><span class="tr-pill"></span><button class="tr-tab active" data-val="day">Today</button><button class="tr-tab" data-val="week">This Week</button></div><div class="tr-nav"><div class="nav_items_module"><a class="btn tr-prev"><i class="fas fa-caret-left"></i></a><a class="btn tr-next"><i class="fas fa-caret-right"></i></a></div></div></div><div class="tr-carousel-outer"><div class="tr-loader"><div class="tr-spinner"></div><div class="tr-loader-txt">Loading...</div></div><div class="owl-carousel trending-owl"><?php sp_sliders_render_items($items, $a['badge'], ($a['rank']==='yes'), ($a['quality']==='yes')); ?></div></div></div>
+    <div class="tr-wrap sp-trending-slider notranslate" data-rank="<?php echo $a['rank']; ?>" data-quality="no" data-badge="<?php echo esc_attr($a['badge']); ?>">
+        <div class="tr-ambient-bg" style="pointer-events: none !important;"></div><div class="tr-head"><h2 class="tr-title-lbl"><?php echo esc_html($a['title']); ?></h2><div class="tr-tabs"><span class="tr-pill"></span><button class="tr-tab active" data-val="day">Today</button><button class="tr-tab" data-val="week">This Week</button></div><div class="tr-nav"><div class="nav_items_module"><a class="btn tr-prev"><i class="fas fa-caret-left"></i></a><a class="btn tr-next"><i class="fas fa-caret-right"></i></a></div></div></div><div class="tr-carousel-outer"><div class="tr-loader"><div class="tr-spinner"></div><div class="tr-loader-txt">Loading...</div></div><div class="owl-carousel trending-owl"><?php sp_sliders_render_items($items, $a['badge'], ($a['rank']==='yes'), false); ?></div></div></div>
     <script>
     (function() {
         function init() {

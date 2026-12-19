@@ -17,6 +17,26 @@ class SP_GitHub_Updater {
         add_filter('plugins_api', array($this, 'plugin_info'), 20, 3);
         add_filter('upgrader_source_selection', array($this, 'fix_extracted_folder'), 10, 4);
         add_action('upgrader_process_complete', array($this, 'purge_cache'), 10, 2);
+        add_filter('plugin_action_links_' . $this->plugin_file, array($this, 'add_check_update_link'));
+        add_action('admin_init', array($this, 'handle_manual_check'));
+    }
+
+    public function add_check_update_link($links) {
+        $url = wp_nonce_url(admin_url('plugins.php?sp_check_update=1'), 'sp_check_update_nonce');
+        $links[] = '<a href="' . esc_url($url) . '">Check for Updates</a>';
+        return $links;
+    }
+
+    public function handle_manual_check() {
+        if (!empty($_GET['sp_check_update']) && current_user_can('update_plugins') && check_admin_referer('sp_check_update_nonce')) {
+            delete_transient($this->cache_key);
+            delete_site_transient('update_plugins');
+            wp_safe_redirect(admin_url('plugins.php'));
+            exit;
+        }
+        if (!empty($_GET['force-check'])) {
+            delete_transient($this->cache_key);
+        }
     }
 
     private function get_local_version() {
